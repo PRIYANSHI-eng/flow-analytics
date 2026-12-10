@@ -278,7 +278,7 @@ export default function ChatPage() {
             </Button>
           </form>
           <p className="text-xs text-muted-foreground mt-2">
-            💡 Example: "Show me top 5 vendors by total spend" or "What's the average invoice amount for last month?"
+            💡 Example: "Show me top 5 vendors by total spend" or "What was the total spend in 2025?"
           </p>
         </div>
       </Card>
