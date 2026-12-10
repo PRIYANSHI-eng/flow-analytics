@@ -18,6 +18,11 @@ router.get('/', async (req, res) => {
     const pageSizeNum = parseInt(pageSize as string)
     const skip = (pageNum - 1) * pageSizeNum
 
+    // Invoices without a date go last in either direction
+    const orderBy: any = sortBy === 'amount' || sortBy === 'totalAmount'
+      ? { totalAmount: sortOrder }
+      : { invoiceDate: { sort: sortOrder, nulls: 'last' } }
+
     const where: any = {}
 
     if (search) {
@@ -47,9 +52,8 @@ router.get('/', async (req, res) => {
             },
           },
         },
-        orderBy: {
-          [sortBy as string === 'date' ? 'invoiceDate' : sortBy as string === 'amount' ? 'totalAmount' : sortBy as string]: sortOrder as 'asc' | 'desc',
-        },
+        // The id breaks ties, so an invoice cannot repeat across pages
+        orderBy: [orderBy, { id: 'asc' }],
         skip,
         take: pageSizeNum,
       }),

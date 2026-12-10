@@ -6,6 +6,7 @@ import { TrendingUp, TrendingDown } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { StatsOverview } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatCurrency, formatMonth } from "@/lib/utils";
 
 export function OverviewCards() {
   const [stats, setStats] = useState<StatsOverview | null>(null);
@@ -14,9 +15,7 @@ export function OverviewCards() {
   useEffect(() => {
     async function fetchStats() {
       try {
-        console.log('🔄 Fetching stats from:', `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/stats`);
         const data = await apiClient.getStats();
-        console.log('✅ Stats data received:', data);
         setStats(data);
       } catch (error) {
         console.error("❌ Failed to fetch stats:", error);
@@ -51,28 +50,37 @@ export function OverviewCards() {
     return null;
   }
 
+  const { period } = stats;
+  const comparison = period
+    ? `${formatMonth(period.month)} vs ${formatMonth(period.previousMonth)}`
+    : "vs last month";
+
   const cards = [
     {
-      title: "Total Spend (YTD)",
-      value: `$${stats.totalSpend.current.toLocaleString()}`,
+      title: period ? `Total Spend (${period.year})` : "Total Spend (YTD)",
+      value: formatCurrency(stats.totalSpend.current),
+      note: period ? `Up to ${formatMonth(period.month)}` : "Year to date",
       change: stats.totalSpend.change,
       icon: "💰",
     },
     {
       title: "Total Invoices Processed",
       value: stats.invoiceCount.current.toLocaleString(),
+      note: "All time",
       change: stats.invoiceCount.change,
       icon: "📄",
     },
     {
       title: "Documents Uploaded",
       value: stats.documentUploads.current.toLocaleString(),
+      note: "All time",
       change: stats.documentUploads.change,
       icon: "📁",
     },
     {
       title: "Average Invoice Value",
-      value: `$${stats.avgInvoiceValue.current.toLocaleString()}`,
+      value: formatCurrency(stats.avgInvoiceValue.current),
+      note: "All time",
       change: stats.avgInvoiceValue.change,
       icon: "📊",
     },
@@ -81,7 +89,7 @@ export function OverviewCards() {
   return (
     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
       {cards.map((card, index) => {
-        const isPositive = card.change >= 0;
+        const isPositive = card.change !== null && card.change >= 0;
         return (
           <Card 
             key={index} 
@@ -96,24 +104,28 @@ export function OverviewCards() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold tracking-tight text-foreground mb-2">{card.value}</div>
+              <div className="text-2xl font-bold tracking-tight text-foreground mb-2">{card.value}</div>
               <div className="flex items-center gap-1.5 text-xs">
-                <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
-                  isPositive 
-                    ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400" 
-                    : "bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400"
-                }`}>
-                  {isPositive ? (
-                    <TrendingUp className="h-3 w-3" />
-                  ) : (
-                    <TrendingDown className="h-3 w-3" />
-                  )}
-                  <span className="font-medium">
-                    {isPositive ? "+" : ""}
-                    {card.change.toFixed(1)}%
-                  </span>
-                </div>
-                <span className="text-muted-foreground">vs last month</span>
+                {card.change !== null && (
+                  <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
+                    isPositive 
+                      ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400" 
+                      : "bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400"
+                  }`}>
+                    {isPositive ? (
+                      <TrendingUp className="h-3 w-3" />
+                    ) : (
+                      <TrendingDown className="h-3 w-3" />
+                    )}
+                    <span className="font-medium">
+                      {isPositive ? "+" : ""}
+                      {card.change.toFixed(1)}%
+                    </span>
+                  </div>
+                )}
+                <span className="text-muted-foreground">
+                  {card.change !== null ? comparison : card.note}
+                </span>
               </div>
             </CardContent>
           </Card>

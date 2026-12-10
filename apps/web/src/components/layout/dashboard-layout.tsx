@@ -4,9 +4,6 @@ import { ReactNode, useState } from "react";
 import {
   LayoutDashboard,
   FileText,
-  FolderOpen,
-  Building2,
-  Users,
   Settings,
   Menu,
   Search,
@@ -14,7 +11,7 @@ import {
   ChevronDown,
   MessageSquare,
 } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,10 +25,7 @@ import { cn } from "@/lib/utils";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Invoice", href: "/invoices", icon: FileText },
-  { name: "Other files", href: "/files", icon: FolderOpen },
-  { name: "Departments", href: "/departments", icon: Building2 },
-  { name: "Users", href: "/users", icon: Users },
+  { name: "Invoices", href: "/invoices", icon: FileText },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -151,7 +145,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             {/* User Menu */}
             <div className="flex items-center gap-3 rounded-lg hover:bg-accent px-2 py-1.5 cursor-pointer transition-colors">
               <Avatar className="h-9 w-9 ring-2 ring-primary/20 dark:ring-primary/40">
-                <AvatarImage src="/avatar.png" alt="User" />
                 <AvatarFallback className="bg-primary/10 text-primary font-semibold">JD</AvatarFallback>
               </Avatar>
               <div className="hidden md:block">

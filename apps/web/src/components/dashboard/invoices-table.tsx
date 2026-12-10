@@ -25,7 +25,7 @@ const statusColors = {
   overdue: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
 };
 
-export function InvoicesTable() {
+export function InvoicesTable({ title = "Recent Invoices" }: { title?: string }) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -48,7 +48,7 @@ export function InvoicesTable() {
           sortOrder,
         });
         setInvoices(response.invoices);
-        setTotalPages(Math.ceil(response.total / pageSize));
+        setTotalPages(Math.max(1, Math.ceil(response.total / pageSize)));
       } catch (error) {
         console.error("Failed to fetch invoices:", error);
       } finally {
@@ -78,7 +78,7 @@ export function InvoicesTable() {
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
-            📄 Recent Invoices
+            📄 {title}
           </CardTitle>
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -155,7 +155,7 @@ export function InvoicesTable() {
                         <TableCell className="text-foreground">{invoice.vendorName}</TableCell>
                         <TableCell className="text-muted-foreground">{invoice.customerName || "-"}</TableCell>
                         <TableCell className="text-muted-foreground">
-                          {format(new Date(invoice.invoiceDate), "MMM dd, yyyy")}
+                          {invoice.invoiceDate ? format(new Date(invoice.invoiceDate), "MMM dd, yyyy") : "-"}
                         </TableCell>
                         <TableCell className="font-semibold text-foreground">
                           {invoice.currency} {invoice.totalAmount.toLocaleString()}

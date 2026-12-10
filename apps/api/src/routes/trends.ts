@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma'
+import { getReportingDate, monthKey, monthStart } from '../lib/period'
 
 const router = Router()
 
@@ -7,16 +8,18 @@ const router = Router()
 router.get('/invoice-volume', async (req, res) => {
   try {
     const { months = '12' } = req.query
-    const monthsNum = parseInt(months as string)
+    const monthsNum = Math.min(Math.max(parseInt(months as string) || 12, 1), 120)
 
-    const startDate = new Date()
-    startDate.setMonth(startDate.getMonth() - monthsNum)
+    const asOf = await getReportingDate()
+    const startDate = monthStart(asOf, 1 - monthsNum)
+    const endDate = monthStart(asOf, 1)
 
     // Get invoices grouped by month
     const invoices = await prisma.invoice.findMany({
       where: {
         invoiceDate: {
           gte: startDate,
+          lt: endDate,
         },
       },
       select: {
@@ -28,14 +31,16 @@ router.get('/invoice-volume', async (req, res) => {
     // Group by month
     const monthlyData: Record<string, { count: number; spend: number }> = {}
 
+    // Start every month at zero so months without invoices still show
+    for (let i = 0; i < monthsNum; i++) {
+      monthlyData[monthKey(monthStart(startDate, i))] = { count: 0, spend: 0 }
+    }
+
     invoices.forEach((inv: { invoiceDate: Date | null; totalAmount: any }) => {
       if (inv.invoiceDate) {
-        const monthKey = inv.invoiceDate.toISOString().substring(0, 7) // YYYY-MM
-        if (!monthlyData[monthKey]) {
-          monthlyData[monthKey] = { count: 0, spend: 0 }
-        }
-        monthlyData[monthKey].count++
-        monthlyData[monthKey].spend += Number(inv.totalAmount)
+        const month = monthlyData[monthKey(inv.invoiceDate)]
+        month.count++
+        month.spend += Number(inv.totalAmount)
       }
     })
 
@@ -44,7 +49,7 @@ router.get('/invoice-volume', async (req, res) => {
       .map(([month, data]) => ({
         month,
         invoiceCount: data.count,
-        totalSpend: data.spend,
+        totalSpend: Math.round(data.spend * 100) / 100,
       }))
       .sort((a, b) => a.month.localeCompare(b.month))
 
@@ -113,10 +118,10 @@ router.get('/cash-outflow', async (req, res) => {
 
     // Define amount ranges
     const ranges = [
-      { label: '$0-$1k', min: 0, max: 1000 },
-      { label: '$1k-$5k', min: 1000, max: 5000 },
-      { label: '$5k-$10k', min: 5000, max: 10000 },
-      { label: '$10k+', min: 10000, max: Infinity },
+      { label: '€0-€1k', min: 0, max: 1000 },
+      { label: '€1k-€5k', min: 1000, max: 5000 },
+      { label: '€5k-€10k', min: 5000, max: 10000 },
+      { label: '€10k+', min: 10000, max: Infinity },
     ]
 
     const result = ranges.map(range => {

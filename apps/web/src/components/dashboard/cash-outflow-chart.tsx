@@ -6,6 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { apiClient } from "@/lib/api-client";
 import type { CashOutflow } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatCurrency } from "@/lib/utils";
 
 export function CashOutflowChart() {
   const [data, setData] = useState<CashOutflow[]>([]);
@@ -64,8 +65,8 @@ export function CashOutflowChart() {
               tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
               stroke="oklch(0.92 0.005 264)"
               className="dark:stroke-border"
-              label={{ value: 'Total Amount ($)', angle: -90, position: 'insideLeft', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
-              tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
+              label={{ value: 'Total Amount (€)', angle: -90, position: 'insideLeft', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
+              tickFormatter={(value) => `€${(value / 1000).toFixed(0)}k`}
             />
             <YAxis 
               yAxisId="right"
@@ -85,7 +86,7 @@ export function CashOutflowChart() {
               }}
               formatter={(value: number, name: string) => {
                 if (name === 'Total Amount') {
-                  return `$${value.toLocaleString()}`;
+                  return formatCurrency(value);
                 }
                 return value;
               }}

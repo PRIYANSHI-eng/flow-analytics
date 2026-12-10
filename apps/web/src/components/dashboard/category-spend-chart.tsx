@@ -6,6 +6,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from "recha
 import { apiClient } from "@/lib/api-client";
 import type { CategorySpend } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatCurrency } from "@/lib/utils";
 
 const COLORS = ['oklch(0.6 0.22 264)', 'oklch(0.65 0.20 180)', 'oklch(0.7 0.18 310)', 'oklch(0.75 0.16 140)', 'oklch(0.68 0.19 40)', 'oklch(0.72 0.22 310)', 'oklch(0.78 0.18 140)', 'oklch(0.73 0.21 40)'];
 
@@ -98,7 +99,7 @@ export function CategorySpendChart() {
                 fontSize: 12,
                 boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
               }}
-              formatter={(value: number) => `$${value.toLocaleString()}`}
+              formatter={(value: number) => formatCurrency(value)}
             />
             <Legend 
               verticalAlign="bottom" 

@@ -139,7 +139,7 @@ async def health_check():
     return {
         "status": "healthy",
         "database_connected": vanna_service.is_connected(),
-        "model": "groq-llama3-70b",
+        "model": vanna_service.model,
         "timestamp": None
     }
 

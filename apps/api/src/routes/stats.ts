@@ -1,21 +1,24 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma'
+import { getReportingDate, monthKey, monthStart, percentChange } from '../lib/period'
 
 const router = Router()
 
 // GET /api/stats - Overview statistics
 router.get('/', async (req, res) => {
   try {
-    const now = new Date()
-    const yearStart = new Date(now.getFullYear(), 0, 1)
-    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-    const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+    const asOf = await getReportingDate()
+    const yearStart = new Date(Date.UTC(asOf.getUTCFullYear(), 0, 1))
+    const lastMonth = monthStart(asOf, -1)
+    const thisMonth = monthStart(asOf)
+    const nextMonth = monthStart(asOf, 1)
 
-    // Total Spend (YTD)
+    // Total spend in the reporting year
     const totalSpendResult = await prisma.invoice.aggregate({
       where: {
         invoiceDate: {
           gte: yearStart,
+          lt: nextMonth,
         },
       },
       _sum: {
@@ -41,6 +44,7 @@ router.get('/', async (req, res) => {
       where: {
         invoiceDate: {
           gte: thisMonth,
+          lt: nextMonth,
         },
       },
       _sum: {
@@ -51,9 +55,7 @@ router.get('/', async (req, res) => {
     const totalSpend = Number(totalSpendResult._sum.totalAmount || 0)
     const lastMonthSpend = Number(lastMonthSpendResult._sum.totalAmount || 0)
     const thisMonthSpend = Number(thisMonthSpendResult._sum.totalAmount || 0)
-    const spendChange = lastMonthSpend > 0 
-      ? ((thisMonthSpend - lastMonthSpend) / lastMonthSpend * 100) 
-      : 0
+    const spendChange = percentChange(thisMonthSpend, lastMonthSpend)
 
     // Total Invoices Processed (all time)
     const totalInvoices = await prisma.invoice.count()
@@ -69,18 +71,19 @@ router.get('/', async (req, res) => {
       where: {
         invoiceDate: {
           gte: thisMonth,
+          lt: nextMonth,
         },
       },
     })
-    const invoiceChange = lastMonthInvoices > 0 
-      ? ((thisMonthInvoices - lastMonthInvoices) / lastMonthInvoices * 100) 
-      : 0
+    const invoiceChange = percentChange(thisMonthInvoices, lastMonthInvoices)
 
-    // Documents Uploaded (this month)
+    // Documents Uploaded (all time)
+    const totalDocuments = await prisma.document.count()
     const documentsThisMonth = await prisma.document.count({
       where: {
         uploadedAt: {
           gte: thisMonth,
+          lt: nextMonth,
         },
       },
     })
@@ -92,9 +95,7 @@ router.get('/', async (req, res) => {
         },
       },
     })
-    const documentChange = documentsLastMonth > 0 
-      ? ((documentsThisMonth - documentsLastMonth) / documentsLastMonth * 100) 
-      : 0
+    const documentChange = percentChange(documentsThisMonth, documentsLastMonth)
 
     // Average Invoice Value
     const avgInvoiceResult = await prisma.invoice.aggregate({
@@ -116,14 +117,19 @@ router.get('/', async (req, res) => {
         change: invoiceChange,
       },
       documentUploads: {
-        current: documentsThisMonth,
+        current: totalDocuments,
         previous: documentsLastMonth,
         change: documentChange,
       },
       avgInvoiceValue: {
         current: avgInvoiceValue,
         previous: avgInvoiceValue,
-        change: 0,
+        change: null,
+      },
+      period: {
+        year: asOf.getUTCFullYear(),
+        month: monthKey(thisMonth),
+        previousMonth: monthKey(lastMonth),
       },
     })
   } catch (error) {

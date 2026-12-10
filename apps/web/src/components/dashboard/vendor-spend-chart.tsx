@@ -6,6 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { apiClient } from "@/lib/api-client";
 import type { VendorSpend } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatCurrency } from "@/lib/utils";
 
 export function VendorSpendChart() {
   const [data, setData] = useState<VendorSpend[]>([]);
@@ -51,7 +52,7 @@ export function VendorSpendChart() {
           <BarChart 
             data={data} 
             layout="vertical"
-            margin={{ top: 5, right: 30, left: 100, bottom: 5 }}
+            margin={{ top: 5, right: 45, left: 10, bottom: 5 }}
           >
             <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.92 0.005 264)" className="dark:opacity-20" />
             <XAxis 
@@ -59,7 +60,7 @@ export function VendorSpendChart() {
               tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
               stroke="oklch(0.92 0.005 264)"
               className="dark:stroke-border"
-              tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
+              tickFormatter={(value) => `€${(value / 1000).toFixed(0)}k`}
             />
             <YAxis 
               type="category" 
@@ -67,7 +68,8 @@ export function VendorSpendChart() {
               tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
               stroke="oklch(0.92 0.005 264)"
               className="dark:stroke-border"
-              width={90}
+              width={130}
+              tickFormatter={(name: string) => (name.length > 16 ? `${name.slice(0, 15).trimEnd()}…` : name)}
             />
             <Tooltip 
               contentStyle={{ 
@@ -77,7 +79,7 @@ export function VendorSpendChart() {
                 fontSize: 12,
                 boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
               }}
-              formatter={(value: number) => [`$${value.toLocaleString()}`, 'Total Spend']}
+              formatter={(value: number) => [formatCurrency(value), 'Total Spend']}
             />
             <Bar 
               dataKey="totalSpend" 
