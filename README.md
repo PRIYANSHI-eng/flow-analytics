@@ -52,7 +52,7 @@ Flow Analytics is an intelligent invoice analytics platform that combines powerf
 ### AI Service
 - **Language**: Python 3.11
 - **Framework**: FastAPI 0.109
-- **LLM**: Groq (LLaMA 3.3 70B Versatile)
+- **LLM**: Groq (`openai/gpt-oss-120b`, set with `GROQ_MODEL`)
 - **Deployment**: Render
 
 ## API Endpoints
@@ -83,7 +83,7 @@ Flow Analytics is an intelligent invoice analytics platform that combines powerf
 
 - [x] PostgreSQL database with normalized schema
 - [x] RESTful API with Express and Prisma
-- [x] Vanna AI integration with Groq LLaMA 3.3 70B
+- [x] Natural language to SQL with a Groq-hosted LLM, limited to read-only queries
 - [x] Next.js frontend with shadcn/ui
 - [x] Interactive dashboard with 4 charts
 - [x] Invoices table with search and sort

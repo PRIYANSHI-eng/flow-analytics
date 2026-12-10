@@ -6,6 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { apiClient } from "@/lib/api-client";
 import type { InvoiceTrend } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatCurrency, formatMonth } from "@/lib/utils";
 
 export function InvoiceTrendChart() {
   const [data, setData] = useState<InvoiceTrend[]>([]);
@@ -39,11 +40,15 @@ export function InvoiceTrendChart() {
     );
   }
 
+  const range = data.length > 0
+    ? `${formatMonth(data[0].month)} – ${formatMonth(data[data.length - 1].month)}`
+    : "Last 12 Months";
+
   return (
     <Card className="chart-card">
       <CardHeader>
         <CardTitle className="text-base font-semibold flex items-center gap-2">
-          📈 Invoice Trends (Last 12 Months)
+          📈 Invoice Trends ({range})
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -52,12 +57,14 @@ export function InvoiceTrendChart() {
             <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.92 0.005 264)" className="dark:opacity-20" />
             <XAxis 
               dataKey="month" 
+              tickFormatter={formatMonth}
               tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
               stroke="oklch(0.92 0.005 264)"
               className="dark:stroke-border"
             />
             <YAxis 
               yAxisId="left"
+              allowDecimals={false}
               tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
               stroke="oklch(0.92 0.005 264)"
               className="dark:stroke-border"
@@ -69,7 +76,7 @@ export function InvoiceTrendChart() {
               tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
               stroke="oklch(0.92 0.005 264)"
               className="dark:stroke-border"
-              label={{ value: 'Total Spend ($)', angle: 90, position: 'insideRight', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
+              label={{ value: 'Total Spend (€)', angle: 90, position: 'insideRight', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
             />
             <Tooltip 
               contentStyle={{ 
@@ -79,7 +86,10 @@ export function InvoiceTrendChart() {
                 fontSize: 12,
                 boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
               }}
-              formatter={(value: number) => value.toLocaleString()}
+              labelFormatter={(month) => formatMonth(String(month))}
+              formatter={(value: number, name: string) =>
+                name === "Total Spend" ? formatCurrency(value) : value
+              }
             />
             <Legend wrapperStyle={{ fontSize: 12, paddingTop: 16 }} />
             <Line 
