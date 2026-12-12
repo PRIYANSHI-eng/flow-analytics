@@ -1,120 +1,110 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { InvoiceTrend } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatMonth } from "@/lib/utils";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { formatCurrency, formatCurrencyCompact, formatMonth, formatMonthShort, plural } from "@/lib/utils";
+import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
+import { ChartTooltip, axisTick } from "./chart-tooltip";
 
-export function InvoiceTrendChart() {
-  const [data, setData] = useState<InvoiceTrend[]>([]);
-  const [loading, setLoading] = useState(true);
+/**
+ * Net spend per month. One measure on one axis; the invoice count lives in the tooltip.
+ * Straight segments, not a smoothed curve: smoothing would invent a gradual rise between months.
+ */
+export function InvoiceTrendChart({ delay = 0, className }: { delay?: number; className?: string }) {
+  const [data, setData] = useState<InvoiceTrend[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const trends = await apiClient.getInvoiceTrends();
-        setData(trends);
-      } catch (error) {
+    apiClient
+      .getInvoiceTrends()
+      .then(setData)
+      .catch((error) => {
         console.error("Failed to fetch invoice trends:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
+        setFailed(true);
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-48" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const range = data.length > 0
-    ? `${formatMonth(data[0].month)} – ${formatMonth(data[data.length - 1].month)}`
-    : "Last 12 Months";
+  const range = data?.length ? `${formatMonth(data[0].month)} – ${formatMonth(data[data.length - 1].month)}` : null;
+  const hasCredit = data?.some((month) => month.totalSpend < 0);
 
   return (
-    <Card className="chart-card">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          📈 Invoice Trends ({range})
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.92 0.005 264)" className="dark:opacity-20" />
-            <XAxis 
-              dataKey="month" 
-              tickFormatter={formatMonth}
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
+    <Panel
+      title="Monthly spend"
+      description={
+        range
+          ? `Net invoice total per month, ${range}.${hasCredit ? " Credit notes can take a month below zero." : ""}`
+          : "Net invoice total per month."
+      }
+      delay={delay}
+      className={className}
+    >
+      {failed ? (
+        <PanelError what="monthly spend" />
+      ) : !data ? (
+        <PanelSkeleton />
+      ) : data.length === 0 ? (
+        <PanelEmpty>No invoices yet.</PanelEmpty>
+      ) : (
+        <ResponsiveContainer width="100%" height={260}>
+          <AreaChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+            <defs>
+              <linearGradient id="spend-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.16} />
+                <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <XAxis
+              dataKey="month"
+              tickFormatter={formatMonthShort}
+              tick={axisTick}
+              tickLine={false}
+              axisLine={false}
+              minTickGap={12}
+              tickMargin={8}
             />
-            <YAxis 
-              yAxisId="left"
-              allowDecimals={false}
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              label={{ value: 'Invoice Count', angle: -90, position: 'insideLeft', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
+            <YAxis
+              tickFormatter={formatCurrencyCompact}
+              tick={axisTick}
+              tickLine={false}
+              axisLine={false}
+              width={52}
             />
-            <YAxis 
-              yAxisId="right"
-              orientation="right"
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              label={{ value: 'Total Spend (€)', angle: 90, position: 'insideRight', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
+            <ReferenceLine y={0} stroke="var(--input)" />
+            <Tooltip
+              cursor={{ stroke: "var(--input)" }}
+              content={({ active, payload }) => (
+                <ChartTooltip
+                  active={active}
+                  payload={payload}
+                  title={(d: InvoiceTrend) => formatMonth(d.month)}
+                  rows={(d: InvoiceTrend) => [
+                    { label: "Spend", value: formatCurrency(d.totalSpend), color: "var(--chart-1)" },
+                    { label: "Invoices", value: plural(d.invoiceCount, "invoice") },
+                  ]}
+                />
+              )}
             />
-            <Tooltip 
-              contentStyle={{ 
-                backgroundColor: 'oklch(1 0 0)', 
-                border: '1px solid oklch(0.92 0.005 264)',
-                borderRadius: '12px',
-                fontSize: 12,
-                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-              }}
-              labelFormatter={(month) => formatMonth(String(month))}
-              formatter={(value: number, name: string) =>
-                name === "Total Spend" ? formatCurrency(value) : value
-              }
+            <Area
+              type="linear"
+              dataKey="totalSpend"
+              name="Spend"
+              stroke="var(--chart-1)"
+              strokeWidth={2}
+              fill="url(#spend-fill)"
+              dot={false}
+              activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)", fill: "var(--chart-1)" }}
+              isAnimationActive={!reduced}
+              animationDuration={900}
+              animationEasing="ease-out"
             />
-            <Legend wrapperStyle={{ fontSize: 12, paddingTop: 16 }} />
-            <Line 
-              yAxisId="left"
-              type="monotone" 
-              dataKey="invoiceCount" 
-              stroke="oklch(0.6 0.22 264)" 
-              strokeWidth={3}
-              name="Invoice Count"
-              dot={{ fill: 'oklch(0.6 0.22 264)', r: 5, strokeWidth: 2, stroke: 'white' }}
-              activeDot={{ r: 7 }}
-            />
-            <Line 
-              yAxisId="right"
-              type="monotone" 
-              dataKey="totalSpend" 
-              stroke="oklch(0.65 0.20 180)" 
-              strokeWidth={3}
-              name="Total Spend"
-              dot={{ fill: 'oklch(0.65 0.20 180)', r: 5, strokeWidth: 2, stroke: 'white' }}
-              activeDot={{ r: 7 }}
-            />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
-      </CardContent>
-    </Card>
+      )}
+    </Panel>
   );
 }

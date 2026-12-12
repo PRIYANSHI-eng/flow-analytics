@@ -29,10 +29,10 @@ export default function TestPage() {
         console.log('Stats data:', statsData);
         
         setData({ health: healthData, stats: statsData });
-        setStatus("✅ API is working!");
+        setStatus("API is working.");
       } catch (error) {
         console.error('API test failed:', error);
-        setStatus(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        setStatus(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
     

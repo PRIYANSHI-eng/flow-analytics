@@ -1,136 +1,148 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, FileText, Receipt, Upload, Wallet } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { StatsOverview } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatMonth } from "@/lib/utils";
+import { useCountUp } from "@/hooks/use-count-up";
+import { cn, formatCurrency, formatMonth } from "@/lib/utils";
+
+interface Figure {
+  label: string;
+  value: number;
+  format: (value: number) => string;
+  change: number | null;
+  note: string;
+  icon: LucideIcon;
+}
+
+// Hairlines between cells: 2 columns on small screens, 4 in a row on large ones
+const cellBorders = [
+  "",
+  "border-l",
+  "border-t lg:border-t-0 lg:border-l",
+  "border-l border-t lg:border-t-0",
+];
+
+const formatCount = (value: number) => Math.round(value).toLocaleString();
+
+// One decimal only where it matters: 4.3%, but 14% and 100%
+const formatChange = (change: number) => {
+  const size = Math.abs(change);
+  return size < 10 ? size.toFixed(1) : size.toFixed(0);
+};
 
 export function OverviewCards() {
   const [stats, setStats] = useState<StatsOverview | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function fetchStats() {
-      try {
-        const data = await apiClient.getStats();
-        setStats(data);
-      } catch (error) {
-        console.error("❌ Failed to fetch stats:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchStats();
+    apiClient
+      .getStats()
+      .then(setStats)
+      .catch((error) => console.error("Failed to fetch stats:", error))
+      .finally(() => setLoading(false));
   }, []);
 
-  if (loading) {
-    return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {[...Array(4)].map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-4" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-8 w-32 mb-1" />
-              <Skeleton className="h-4 w-20" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    );
-  }
+  const period = stats?.period;
+  const comparison = period ? `vs ${formatMonth(period.previousMonth)}` : "vs last month";
 
-  if (!stats) {
-    return null;
-  }
-
-  const { period } = stats;
-  const comparison = period
-    ? `${formatMonth(period.month)} vs ${formatMonth(period.previousMonth)}`
-    : "vs last month";
-
-  const cards = [
-    {
-      title: period ? `Total Spend (${period.year})` : "Total Spend (YTD)",
-      value: formatCurrency(stats.totalSpend.current),
-      note: period ? `Up to ${formatMonth(period.month)}` : "Year to date",
-      change: stats.totalSpend.change,
-      icon: "💰",
-    },
-    {
-      title: "Total Invoices Processed",
-      value: stats.invoiceCount.current.toLocaleString(),
-      note: "All time",
-      change: stats.invoiceCount.change,
-      icon: "📄",
-    },
-    {
-      title: "Documents Uploaded",
-      value: stats.documentUploads.current.toLocaleString(),
-      note: "All time",
-      change: stats.documentUploads.change,
-      icon: "📁",
-    },
-    {
-      title: "Average Invoice Value",
-      value: formatCurrency(stats.avgInvoiceValue.current),
-      note: "All time",
-      change: stats.avgInvoiceValue.change,
-      icon: "📊",
-    },
-  ];
+  const figures: Figure[] = stats
+    ? [
+        {
+          label: period ? `Spent in ${period.year}` : "Spent this year",
+          value: stats.totalSpend.current,
+          format: formatCurrency,
+          change: stats.totalSpend.change,
+          note: period ? `Through ${formatMonth(period.month)}` : "Year to date",
+          icon: Wallet,
+        },
+        {
+          label: "Invoices",
+          value: stats.invoiceCount.current,
+          format: formatCount,
+          change: stats.invoiceCount.change,
+          note: "All time",
+          icon: FileText,
+        },
+        {
+          label: "Documents",
+          value: stats.documentUploads.current,
+          format: formatCount,
+          change: stats.documentUploads.change,
+          note: "All time",
+          icon: Upload,
+        },
+        {
+          label: "Average invoice",
+          value: stats.avgInvoiceValue.current,
+          format: formatCurrency,
+          change: stats.avgInvoiceValue.change,
+          note: "All time",
+          icon: Receipt,
+        },
+      ]
+    : [];
 
   return (
-    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-      {cards.map((card, index) => {
-        const isPositive = card.change !== null && card.change >= 0;
-        return (
-          <Card 
-            key={index} 
-            className="stat-card border-l-4 border-l-primary/50 dark:border-l-primary/70 bg-gradient-to-br from-card to-card/50 dark:from-card dark:to-card/80"
-          >
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground dark:text-muted-foreground/90">
-                {card.title}
-              </CardTitle>
-              <div className="p-2.5 rounded-xl bg-primary/10 dark:bg-primary/20">
-                <span className="text-2xl">{card.icon}</span>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-foreground mb-2">{card.value}</div>
-              <div className="flex items-center gap-1.5 text-xs">
-                {card.change !== null && (
-                  <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
-                    isPositive 
-                      ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400" 
-                      : "bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400"
-                  }`}>
-                    {isPositive ? (
-                      <TrendingUp className="h-3 w-3" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3" />
-                    )}
-                    <span className="font-medium">
-                      {isPositive ? "+" : ""}
-                      {card.change.toFixed(1)}%
-                    </span>
-                  </div>
-                )}
-                <span className="text-muted-foreground">
-                  {card.change !== null ? comparison : card.note}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
+    <section aria-label="Key figures" className="rise overflow-hidden rounded-xl border bg-card">
+      {loading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          {cellBorders.map((borders, i) => (
+            <div key={i} className={cn("space-y-3 p-5", borders)}>
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-8 w-32" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+          ))}
+        </div>
+      ) : !stats ? (
+        <p className="p-5 text-sm text-muted-foreground">
+          Couldn&apos;t load the key figures. Refresh the page to try again.
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 lg:grid-cols-4">
+          {figures.map((figure, i) => (
+            <FigureCell key={figure.label} figure={figure} comparison={comparison} className={cellBorders[i]} />
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+function FigureCell({ figure, comparison, className }: { figure: Figure; comparison: string; className: string }) {
+  const animated = useCountUp(figure.value);
+  const Icon = figure.icon;
+  const up = figure.change !== null && figure.change >= 0;
+
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2 p-4 sm:p-5", className)}>
+      <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        <Icon className="size-4 shrink-0" aria-hidden />
+        <span className="truncate">{figure.label}</span>
+      </dt>
+      <dd className="text-xl font-semibold tracking-tight tabular-nums sm:text-[1.75rem] sm:leading-9">
+        {/* Screen readers get the final number, not every frame of the count */}
+        <span aria-hidden>{figure.format(animated)}</span>
+        <span className="sr-only">{figure.format(figure.value)}</span>
+      </dd>
+      <dd className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+        {figure.change !== null ? (
+          <>
+            <span className={cn("inline-flex items-center font-medium tabular-nums", up ? "text-positive" : "text-negative")}>
+              {up ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />}
+              {up ? "+" : "−"}
+              {formatChange(figure.change)}%
+            </span>
+            <span>{comparison}</span>
+          </>
+        ) : (
+          <span>{figure.note}</span>
+        )}
+      </dd>
     </div>
   );
 }

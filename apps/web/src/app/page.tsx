@@ -1,4 +1,4 @@
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
+import { DashboardLayout, PageHeader } from "@/components/layout/dashboard-layout";
 import { OverviewCards } from "@/components/dashboard/overview-cards";
 import { InvoiceTrendChart } from "@/components/dashboard/invoice-trend-chart";
 import { VendorSpendChart } from "@/components/dashboard/vendor-spend-chart";
@@ -9,28 +9,23 @@ import { InvoicesTable } from "@/components/dashboard/invoices-table";
 export default function DashboardPage() {
   return (
     <DashboardLayout>
-      <div className="space-y-8">
-        {/* Page Header */}
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground mt-2">
-            Welcome back! Here's your invoice analytics overview
-          </p>
-        </div>
+      <PageHeader title="Spend overview" description="Invoice activity in the demo workspace, from sample data." />
 
-        {/* Overview Cards */}
+      <div className="space-y-5">
         <OverviewCards />
 
-        {/* Charts Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <InvoiceTrendChart />
-          <VendorSpendChart />
-          <CategorySpendChart />
-          <CashOutflowChart />
+        {/* Panels rise in reading order, about 60 ms apart */}
+        <div className="grid gap-5 xl:grid-cols-3">
+          <InvoiceTrendChart delay={80} className="xl:col-span-2" />
+          <CategorySpendChart delay={140} />
         </div>
 
-        {/* Invoices Table */}
-        <InvoicesTable />
+        <div className="grid gap-5 lg:grid-cols-2">
+          <VendorSpendChart delay={200} />
+          <CashOutflowChart delay={260} />
+        </div>
+
+        <InvoicesTable delay={320} />
       </div>
     </DashboardLayout>
   );

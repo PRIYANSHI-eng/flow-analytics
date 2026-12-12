@@ -1,115 +1,103 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { CategorySpend } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency } from "@/lib/utils";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { formatCurrency, formatCurrencyCompact, formatCurrencyWhole } from "@/lib/utils";
+import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
+import { ChartTooltip } from "./chart-tooltip";
 
-const COLORS = ['oklch(0.6 0.22 264)', 'oklch(0.65 0.20 180)', 'oklch(0.7 0.18 310)', 'oklch(0.75 0.16 140)', 'oklch(0.68 0.19 40)', 'oklch(0.72 0.22 310)', 'oklch(0.78 0.18 140)', 'oklch(0.73 0.21 40)'];
+const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-5)", "var(--chart-4)"];
 
-export function CategorySpendChart() {
-  const [data, setData] = useState<CategorySpend[]>([]);
-  const [loading, setLoading] = useState(true);
+/** Donut with the total in the middle and a labelled list, so no slice depends on colour alone. */
+export function CategorySpendChart({ delay = 0, className }: { delay?: number; className?: string }) {
+  const [data, setData] = useState<CategorySpend[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const categories = await apiClient.getCategorySpend();
-        setData(categories);
-      } catch (error) {
+    apiClient
+      .getCategorySpend()
+      .then(setData)
+      .catch((error) => {
         console.error("Failed to fetch category spend:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
+        setFailed(true);
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-48" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) => {
-    const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-    const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
-    const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
-
-    if (percent < 0.05) return null; // Don't show labels for small slices
-
-    return (
-      <text 
-        x={x} 
-        y={y} 
-        fill="white" 
-        textAnchor={x > cx ? 'start' : 'end'} 
-        dominantBaseline="central"
-        fontSize={12}
-        fontWeight="bold"
-      >
-        {`${(percent * 100).toFixed(0)}%`}
-      </text>
-    );
-  };
+  // Categories with no spend would be invisible slices; leave them out
+  const slices = (data ?? []).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount);
+  const total = slices.reduce((sum, c) => sum + c.amount, 0);
 
   return (
-    <Card className="chart-card">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          🎯 Spend by Category
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <PieChart>
-            <Pie
-              data={data as any}
-              cx="50%"
-              cy="50%"
-              labelLine={false}
-              label={renderCustomLabel}
-              outerRadius={105}
-              fill="#8884d8"
-              dataKey="amount"
-              nameKey="category"
-              strokeWidth={2}
-              stroke="oklch(1 0 0)"
-            >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-              ))}
-            </Pie>
-            <Tooltip 
-              contentStyle={{ 
-                backgroundColor: 'oklch(1 0 0)', 
-                border: '1px solid oklch(0.92 0.005 264)',
-                borderRadius: '12px',
-                fontSize: 12,
-                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-              }}
-              formatter={(value: number) => formatCurrency(value)}
-            />
-            <Legend 
-              verticalAlign="bottom" 
-              height={36}
-              wrapperStyle={{ fontSize: 12, paddingTop: 16 }}
-              formatter={(value, entry: any) => `${value} (${entry.payload.percentage.toFixed(1)}%)`}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
+    <Panel title="Spend by category" description="Share of all invoice spend, per account." delay={delay} className={className}>
+      {failed ? (
+        <PanelError what="category spend" />
+      ) : !data ? (
+        <PanelSkeleton />
+      ) : slices.length === 0 ? (
+        <PanelEmpty>No categorised spend yet.</PanelEmpty>
+      ) : (
+        <div className="flex h-full flex-col items-center gap-5 sm:flex-row sm:gap-10 xl:flex-col xl:gap-5">
+          <div className="relative size-44 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={slices as unknown as Record<string, unknown>[]}
+                  dataKey="amount"
+                  nameKey="category"
+                  innerRadius="72%"
+                  outerRadius="100%"
+                  paddingAngle={slices.length > 1 ? 2 : 0}
+                  cornerRadius={3}
+                  stroke="none"
+                  startAngle={90}
+                  endAngle={-270}
+                  isAnimationActive={!reduced}
+                  animationDuration={900}
+                  animationEasing="ease-out"
+                >
+                  {slices.map((slice, i) => (
+                    <Cell key={slice.category} fill={COLORS[i % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  content={({ active, payload }) => (
+                    <ChartTooltip
+                      active={active}
+                      payload={payload}
+                      title={(d: CategorySpend) => d.category}
+                      rows={(d: CategorySpend) => [
+                        { label: "Spend", value: formatCurrency(d.amount) },
+                        { label: "Share", value: `${((d.amount / total) * 100).toFixed(1)}%` },
+                      ]}
+                    />
+                  )}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-lg font-semibold tabular-nums">{formatCurrencyCompact(total)}</span>
+              <span className="text-xs text-muted-foreground">total</span>
+            </div>
+          </div>
+
+          <ul className="w-full max-w-md space-y-2.5 text-sm">
+            {slices.map((slice, i) => (
+              <li key={slice.category} className="flex items-center gap-2.5">
+                <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: COLORS[i % COLORS.length] }} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{slice.category}</span>
+                <span className="font-medium tabular-nums">{formatCurrencyWhole(slice.amount)}</span>
+                <span className="w-12 text-right text-muted-foreground tabular-nums">
+                  {((slice.amount / total) * 100).toFixed(0)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Panel>
   );
 }
