@@ -1,14 +1,28 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { DM_Mono, Outfit } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/contexts/theme-context";
 
-const inter = Inter({ subsets: ["latin"] });
+// The pairing dealt from the design-taste-frontend library: Outfit, with DM Mono for code
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-outfit",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-dm-mono",
+});
 
 export const metadata: Metadata = {
-  title: "Flow Analytics - Invoice & Spend Management",
-  description: "AI-Powered Analytics Dashboard for Invoice & Spend Management",
+  title: "Flow Analytics: invoice and spend dashboard",
+  description: "See what was spent, with whom and when, and ask questions about the invoices in plain English.",
 };
+
+// Applies the saved theme before the first paint, so dark mode never flashes light
+const themeScript = `try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -16,11 +30,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} antialiased bg-gray-50 dark:bg-[#0f1117] transition-colors duration-300`}>
-        <ThemeProvider>
-          {children}
-        </ThemeProvider>
+    <html lang="en" suppressHydrationWarning className={`${outfit.variable} ${dmMono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="antialiased">
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

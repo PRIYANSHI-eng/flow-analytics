@@ -1,114 +1,77 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { CashOutflow } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrencyWhole } from "@/lib/utils";
+import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
 
-export function CashOutflowChart() {
-  const [data, setData] = useState<CashOutflow[]>([]);
-  const [loading, setLoading] = useState(true);
+/** "€0-€1k" -> "Up to €1k", "€10k+" -> "Over €10k": the range in words. */
+function rangeLabel(range: string) {
+  const parts = range.replace(/\s/g, "").split(/[-–]/);
+  if (range.trim().endsWith("+")) return `Over ${range.replace("+", "").trim()}`;
+  if (parts.length === 2 && /^€?0$/.test(parts[0])) return `Up to ${parts[1]}`;
+  if (parts.length === 2) return `${parts[0]} to ${parts[1]}`;
+  return range;
+}
+
+/**
+ * Invoices grouped by size, as a table: count and spend side by side,
+ * each with its number written out and a share line for spend.
+ */
+export function CashOutflowChart({ className }: { className?: string }) {
+  const [data, setData] = useState<CashOutflow[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const outflow = await apiClient.getCashOutflow();
-        setData(outflow);
-      } catch (error) {
+    apiClient
+      .getCashOutflow()
+      .then(setData)
+      .catch((error) => {
         console.error("Failed to fetch cash outflow:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
+        setFailed(true);
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-48" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
+  const max = Math.max(...(data ?? []).map((r) => r.amount), 1);
 
   return (
-    <Card className="chart-card">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          💸 Cash Outflow by Amount Range
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.92 0.005 264)" className="dark:opacity-20" />
-            <XAxis 
-              dataKey="range" 
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              angle={-45}
-              textAnchor="end"
-              height={80}
-            />
-            <YAxis 
-              yAxisId="left"
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              label={{ value: 'Total Amount (€)', angle: -90, position: 'insideLeft', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
-              tickFormatter={(value) => `€${(value / 1000).toFixed(0)}k`}
-            />
-            <YAxis 
-              yAxisId="right"
-              orientation="right"
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              label={{ value: 'Invoice Count', angle: 90, position: 'insideRight', style: { fontSize: 12, fill: "oklch(0.50 0.01 264)" } }}
-            />
-            <Tooltip 
-              contentStyle={{ 
-                backgroundColor: 'oklch(1 0 0)', 
-                border: '1px solid oklch(0.92 0.005 264)',
-                borderRadius: '12px',
-                fontSize: 12,
-                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-              }}
-              formatter={(value: number, name: string) => {
-                if (name === 'Total Amount') {
-                  return formatCurrency(value);
-                }
-                return value;
-              }}
-            />
-            <Legend wrapperStyle={{ fontSize: 12, paddingTop: 16 }} />
-            <Bar 
-              yAxisId="left"
-              dataKey="amount" 
-              fill="oklch(0.6 0.22 264)" 
-              name="Total Amount"
-              radius={[8, 8, 0, 0]}
-            />
-            <Bar 
-              yAxisId="right"
-              dataKey="count" 
-              fill="oklch(0.65 0.20 180)" 
-              name="Invoice Count"
-              radius={[8, 8, 0, 0]}
-            />
-          </BarChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
+    <Panel title="Spend by invoice size" description="How many invoices fall in each amount range, and what they add up to." className={className}>
+      {failed ? (
+        <PanelError what="invoice size table" />
+      ) : !data ? (
+        <PanelSkeleton />
+      ) : data.length === 0 ? (
+        <PanelEmpty>No invoices yet.</PanelEmpty>
+      ) : (
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b text-[13px] font-medium text-muted-foreground">
+              <th scope="col" className="pb-2 font-medium">Invoice amount</th>
+              <th scope="col" className="pb-2 text-right font-medium">Invoices</th>
+              <th scope="col" className="pb-2 pl-6 text-right font-medium">Spend</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row) => (
+              <tr key={row.range} className="border-b last:border-b-0">
+                <th scope="row" className="py-3 font-normal">{rangeLabel(row.range)}</th>
+                <td className="figures py-3 text-right">{row.count.toLocaleString()}</td>
+                <td className="py-3 pl-6">
+                  <div className="flex items-center justify-end gap-3">
+                    <div className="hidden h-1 w-24 rounded-[1px] bg-muted sm:block" aria-hidden>
+                      <div className="ml-auto h-full rounded-[1px] bg-primary" style={{ width: `${(row.amount / max) * 100}%` }} />
+                    </div>
+                    <span className={row.amount === 0 ? "figures text-muted-foreground" : "figures"}>
+                      {formatCurrencyWhole(row.amount)}
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
   );
 }

@@ -1,69 +1,77 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Clock, Search } from "lucide-react";
+import { format } from "date-fns";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient } from "@/lib/api-client";
 import type { Invoice } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+import { Panel } from "./panel";
 
-const statusColors = {
-  paid: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  pending: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
-  overdue: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
-};
+type SortField = "date" | "amount";
 
-export function InvoicesTable({ title = "Recent Invoices" }: { title?: string }) {
+// Status as an icon and a word, never colour alone (ui-ux-pro-max: color-not-decorative-only)
+const statuses = {
+  paid: { label: "Paid", icon: Check, className: "text-muted-foreground" },
+  pending: { label: "Pending", icon: Clock, className: "text-foreground" },
+  overdue: { label: "Overdue", icon: AlertCircle, className: "font-medium text-foreground" },
+} satisfies Record<Invoice["status"], unknown>;
+
+function formatAmount(invoice: Invoice) {
+  try {
+    return invoice.totalAmount.toLocaleString("en-US", { style: "currency", currency: invoice.currency || "EUR" });
+  } catch {
+    return `${invoice.currency} ${invoice.totalAmount.toLocaleString()}`;
+  }
+}
+
+export function InvoicesTable({
+  title = "Invoices",
+  description,
+  className,
+}: {
+  title?: string;
+  description?: string;
+  className?: string;
+}) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [sortBy, setSortBy] = useState<"date" | "amount">("date");
+  const [sortBy, setSortBy] = useState<SortField>("date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
 
   const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   useEffect(() => {
-    async function fetchInvoices() {
+    const debounce = setTimeout(async () => {
       setLoading(true);
       try {
-        const response = await apiClient.getInvoices({
-          page,
-          pageSize,
-          search: search || undefined,
-          sortBy,
-          sortOrder,
-        });
+        const response = await apiClient.getInvoices({ page, pageSize, search: search || undefined, sortBy, sortOrder });
         setInvoices(response.invoices);
-        setTotalPages(Math.max(1, Math.ceil(response.total / pageSize)));
+        setTotal(response.total);
+        setFailed(false);
       } catch (error) {
         console.error("Failed to fetch invoices:", error);
+        setFailed(true);
       } finally {
         setLoading(false);
+        setLoadedOnce(true);
       }
-    }
-
-    const debounce = setTimeout(() => {
-      fetchInvoices();
-    }, 300);
+    }, 250);
 
     return () => clearTimeout(debounce);
   }, [page, search, sortBy, sortOrder]);
 
-  const handleSort = (field: "date" | "amount") => {
+  const handleSort = (field: SortField) => {
     if (sortBy === field) {
       setSortOrder(sortOrder === "asc" ? "desc" : "asc");
     } else {
@@ -73,139 +81,158 @@ export function InvoicesTable({ title = "Recent Invoices" }: { title?: string })
     setPage(1);
   };
 
+  const ariaSort = (field: SortField) =>
+    sortBy === field ? (sortOrder === "asc" ? "ascending" : "descending") : "none";
+
+  const SortIcon = ({ field }: { field: SortField }) => {
+    if (sortBy !== field) return <ArrowUpDown className="size-3.5 opacity-50" aria-hidden />;
+    return sortOrder === "asc" ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />;
+  };
+
+  const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, total);
+
   return (
-    <Card className="chart-card">
-      <CardHeader className="border-b border-border">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
-            📄 {title}
-          </CardTitle>
-          <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Search invoices..."
-              className="pl-9 bg-background"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
+    <Panel
+      className={className}
+      title={title}
+      description={description ?? (loadedOnce && !failed ? `${total.toLocaleString()} invoices, newest first.` : undefined)}
+      action={
+        <div className="w-full sm:w-72">
+          <label htmlFor="invoice-search" className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
+            Find an invoice
+          </label>
+          <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            id="invoice-search"
+            type="search"
+            placeholder="Number or vendor"
+            className="h-11 rounded-md border-input bg-background pl-9 text-base shadow-none transition-[border-color,box-shadow] duration-150 focus-visible:border-foreground focus-visible:ring-0"
+            value={search}
+            maxLength={100}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
           </div>
         </div>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <Skeleton key={i} className="h-12 w-full" />
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="rounded-xl border border-border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="font-semibold">Invoice #</TableHead>
-                    <TableHead className="font-semibold">Vendor</TableHead>
-                    <TableHead className="font-semibold">Customer</TableHead>
-                    <TableHead>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 px-2 font-semibold hover:bg-muted"
-                        onClick={() => handleSort("date")}
-                      >
-                        Date
-                        <ArrowUpDown className="ml-2 h-4 w-4" />
-                      </Button>
-                    </TableHead>
-                    <TableHead>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 px-2 font-semibold hover:bg-muted"
-                        onClick={() => handleSort("amount")}
-                      >
-                        Amount
-                        <ArrowUpDown className="ml-2 h-4 w-4" />
-                      </Button>
-                    </TableHead>
-                    <TableHead className="font-semibold">Status</TableHead>
+      }
+    >
+      {!loadedOnce ? (
+        <div className="space-y-2">
+          {[...Array(6)].map((_, i) => (
+            <Skeleton key={i} className="h-11 w-full rounded-sm bg-muted" />
+          ))}
+        </div>
+      ) : failed ? (
+        <p className="rounded-md bg-muted px-5 py-10 text-[15px]">
+          The invoices didn&apos;t load. Refresh the page to try again.
+        </p>
+      ) : (
+        <>
+          <div
+            className={cn("border-y transition-opacity duration-200", loading && "opacity-60")}
+            aria-busy={loading}
+          >
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-0">Invoice</TableHead>
+                  <TableHead>Vendor</TableHead>
+                  <TableHead className="hidden xl:table-cell">Customer</TableHead>
+                  <TableHead aria-sort={ariaSort("date")}>
+                    <button
+                      type="button"
+                      onClick={() => handleSort("date")}
+                      className="-mx-1 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-sm px-1 hover:text-foreground"
+                    >
+                      Date <SortIcon field="date" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="text-right" aria-sort={ariaSort("amount")}>
+                    <button
+                      type="button"
+                      onClick={() => handleSort("amount")}
+                      className="-mx-1 inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-sm px-1 hover:text-foreground"
+                    >
+                      Amount <SortIcon field="amount" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="pr-0">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invoices.length === 0 ? (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={6} className="h-28 text-center text-muted-foreground">
+                      {search ? `No invoice number or vendor matches “${search}”. Try part of a vendor name.` : "No invoices yet. They appear here once uploaded."}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoices.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center text-muted-foreground h-24">
-                        No invoices found
+                ) : (
+                  invoices.map((invoice) => (
+                    <TableRow key={invoice.id} className="hover:bg-muted/60">
+                      <TableCell className="pl-0">{invoice.invoiceCode}</TableCell>
+                      <TableCell className="max-w-48 truncate" title={invoice.vendorName}>
+                        {invoice.vendorName}
+                      </TableCell>
+                      <TableCell className="hidden max-w-56 truncate text-muted-foreground xl:table-cell" title={invoice.customerName}>
+                        {invoice.customerName || "—"}
+                      </TableCell>
+                      <TableCell className="figures text-muted-foreground">
+                        {invoice.invoiceDate ? format(new Date(invoice.invoiceDate), "d MMM yyyy") : "—"}
+                      </TableCell>
+                      <TableCell className="figures text-right">
+                        {formatAmount(invoice)}
+                      </TableCell>
+                      <TableCell className="pr-0">
+                        <StatusLabel status={invoice.status} />
                       </TableCell>
                     </TableRow>
-                  ) : (
-                    invoices.map((invoice) => (
-                      <TableRow 
-                        key={invoice.id}
-                        className="hover:bg-muted/30 transition-colors"
-                      >
-                        <TableCell className="font-medium text-foreground">
-                          {invoice.invoiceCode}
-                        </TableCell>
-                        <TableCell className="text-foreground">{invoice.vendorName}</TableCell>
-                        <TableCell className="text-muted-foreground">{invoice.customerName || "-"}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {invoice.invoiceDate ? format(new Date(invoice.invoiceDate), "MMM dd, yyyy") : "-"}
-                        </TableCell>
-                        <TableCell className="font-semibold text-foreground">
-                          {invoice.currency} {invoice.totalAmount.toLocaleString()}
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant="secondary"
-                            className={`${statusColors[invoice.status]} font-medium px-3 py-1`}
-                          >
-                            {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
 
-            {/* Pagination */}
-            <div className="flex items-center justify-between mt-4">
-              <p className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage(page - 1)}
-                  disabled={page === 1}
-                  className="hover:bg-muted"
-                >
-                  <ChevronLeft className="h-4 w-4 mr-1" />
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage(page + 1)}
-                  disabled={page === totalPages}
-                  className="hover:bg-muted"
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
+          <div className="mt-4 flex items-center justify-between gap-4">
+            <p className="figures text-[15px] text-muted-foreground" aria-live="polite">
+              {total === 0 ? "No invoices to show" : `${first} to ${last} of ${total.toLocaleString()}`}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="icon"
+                onClick={() => setPage(page - 1)}
+                disabled={page === 1}
+                aria-label="Previous page"
+              >
+                <ChevronLeft />
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                onClick={() => setPage(page + 1)}
+                disabled={page >= totalPages}
+                aria-label="Next page"
+              >
+                <ChevronRight />
+              </Button>
             </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function StatusLabel({ status }: { status: Invoice["status"] }) {
+  const { label, icon: Icon, className } = statuses[status] ?? statuses.pending;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
+      <Icon className="size-4" aria-hidden />
+      {label}
+    </span>
   );
 }

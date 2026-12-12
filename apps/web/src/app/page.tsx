@@ -6,31 +6,19 @@ import { CategorySpendChart } from "@/components/dashboard/category-spend-chart"
 import { CashOutflowChart } from "@/components/dashboard/cash-outflow-chart";
 import { InvoicesTable } from "@/components/dashboard/invoices-table";
 
+// The title band, then the data in reading order: when, on what, with whom, how big, every invoice.
+// Nothing fades or rises on load or scroll; only the band's lines enter once.
 export default function DashboardPage() {
   return (
     <DashboardLayout>
-      <div className="space-y-8">
-        {/* Page Header */}
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground mt-2">
-            Welcome back! Here's your invoice analytics overview
-          </p>
-        </div>
+      <OverviewCards />
 
-        {/* Overview Cards */}
-        <OverviewCards />
-
-        {/* Charts Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <InvoiceTrendChart />
-          <VendorSpendChart />
-          <CategorySpendChart />
-          <CashOutflowChart />
-        </div>
-
-        {/* Invoices Table */}
-        <InvoicesTable />
+      <div className="mt-12 grid gap-x-12 gap-y-14 lg:grid-cols-12">
+        <InvoiceTrendChart className="lg:col-span-7" />
+        <CategorySpendChart className="lg:col-span-5" />
+        <VendorSpendChart className="lg:col-span-7" />
+        <CashOutflowChart className="lg:col-span-5" />
+        <InvoicesTable className="lg:col-span-12" />
       </div>
     </DashboardLayout>
   );

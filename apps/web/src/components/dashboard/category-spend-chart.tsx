@@ -1,115 +1,82 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { CategorySpend } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrencyWhole } from "@/lib/utils";
+import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
 
-const COLORS = ['oklch(0.6 0.22 264)', 'oklch(0.65 0.20 180)', 'oklch(0.7 0.18 310)', 'oklch(0.75 0.16 140)', 'oklch(0.68 0.19 40)', 'oklch(0.72 0.22 310)', 'oklch(0.78 0.18 140)', 'oklch(0.73 0.21 40)'];
+// Two tones of the one teal, then a hatch so a third category never relies on colour alone
+const fills = [
+  "var(--primary)",
+  "var(--tint)",
+  "repeating-linear-gradient(135deg, var(--tint) 0 3px, transparent 3px 7px)",
+];
 
-export function CategorySpendChart() {
-  const [data, setData] = useState<CategorySpend[]>([]);
-  const [loading, setLoading] = useState(true);
+/**
+ * Share of spend per category as one divided bar with the names written beside it.
+ * There are only a few categories, so a donut would spend a whole panel on two slices.
+ */
+export function CategorySpendChart({ className }: { className?: string }) {
+  const [data, setData] = useState<CategorySpend[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const categories = await apiClient.getCategorySpend();
-        setData(categories);
-      } catch (error) {
+    apiClient
+      .getCategorySpend()
+      .then(setData)
+      .catch((error) => {
         console.error("Failed to fetch category spend:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
+        setFailed(true);
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-48" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) => {
-    const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-    const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
-    const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
-
-    if (percent < 0.05) return null; // Don't show labels for small slices
-
-    return (
-      <text 
-        x={x} 
-        y={y} 
-        fill="white" 
-        textAnchor={x > cx ? 'start' : 'end'} 
-        dominantBaseline="central"
-        fontSize={12}
-        fontWeight="bold"
-      >
-        {`${(percent * 100).toFixed(0)}%`}
-      </text>
-    );
-  };
+  const shown = (data ?? []).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount);
+  const total = shown.reduce((sum, c) => sum + c.amount, 0);
+  const empty = (data ?? []).filter((c) => c.amount <= 0).map((c) => c.category);
+  const pct = (amount: number) => Math.round((amount / total) * 100);
+  const fill = (i: number) => fills[Math.min(i, fills.length - 1)];
 
   return (
-    <Card className="chart-card">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          🎯 Spend by Category
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <PieChart>
-            <Pie
-              data={data as any}
-              cx="50%"
-              cy="50%"
-              labelLine={false}
-              label={renderCustomLabel}
-              outerRadius={105}
-              fill="#8884d8"
-              dataKey="amount"
-              nameKey="category"
-              strokeWidth={2}
-              stroke="oklch(1 0 0)"
-            >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-              ))}
-            </Pie>
-            <Tooltip 
-              contentStyle={{ 
-                backgroundColor: 'oklch(1 0 0)', 
-                border: '1px solid oklch(0.92 0.005 264)',
-                borderRadius: '12px',
-                fontSize: 12,
-                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-              }}
-              formatter={(value: number) => formatCurrency(value)}
-            />
-            <Legend 
-              verticalAlign="bottom" 
-              height={36}
-              wrapperStyle={{ fontSize: 12, paddingTop: 16 }}
-              formatter={(value, entry: any) => `${value} (${entry.payload.percentage.toFixed(1)}%)`}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
+    <Panel
+      title="Spend by category"
+      description={total > 0 ? `${formatCurrencyWhole(total)} across all invoices.` : undefined}
+      className={className}
+    >
+      {failed ? (
+        <PanelError what="category split" />
+      ) : !data ? (
+        <PanelSkeleton height={120} />
+      ) : shown.length === 0 ? (
+        <PanelEmpty>No categorised spend yet.</PanelEmpty>
+      ) : (
+        <>
+          <div
+            className="flex h-10 gap-0.5 overflow-hidden rounded-sm"
+            role="img"
+            aria-label={shown.map((c) => `${c.category} ${pct(c.amount)}%`).join(", ")}
+          >
+            {shown.map((c, i) => (
+              <div key={c.category} style={{ flexGrow: c.amount, background: fill(i) }} />
+            ))}
+          </div>
+
+          <dl className="mt-5">
+            {shown.map((c, i) => (
+              <div key={c.category} className="flex items-baseline gap-3 border-b py-3 last:border-b-0">
+                <span className="size-3 shrink-0 translate-y-px rounded-[2px]" style={{ background: fill(i) }} aria-hidden />
+                <dt className="min-w-0 flex-1">{c.category}</dt>
+                <dd className="figures">{formatCurrencyWhole(c.amount)}</dd>
+                <dd className="figures w-11 text-right text-muted-foreground">{pct(c.amount)}%</dd>
+              </div>
+            ))}
+          </dl>
+
+          {empty.length > 0 && (
+            <p className="mt-3 text-[15px] text-muted-foreground">No spend yet in {empty.join(", ")}.</p>
+          )}
+        </>
+      )}
+    </Panel>
   );
 }

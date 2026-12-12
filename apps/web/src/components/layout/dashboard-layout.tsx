@@ -1,166 +1,159 @@
 "use client";
 
 import { ReactNode, useState } from "react";
-import {
-  LayoutDashboard,
-  FileText,
-  Settings,
-  Menu,
-  Search,
-  Bell,
-  ChevronDown,
-  MessageSquare,
-} from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Sheet,
-  SheetContent,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Menu, Moon, Sun } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useTheme } from "@/contexts/theme-context";
 import { cn } from "@/lib/utils";
 
+// Plain one-word nouns, one per page (design-taste-frontend system.md, Nav)
 const navigation = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Invoices", href: "/invoices", icon: FileText },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { name: "Overview", href: "/" },
+  { name: "Invoices", href: "/invoices" },
+  { name: "Ask", href: "/chat" },
+  { name: "Settings", href: "/settings" },
 ];
 
-interface DashboardLayoutProps {
-  children: ReactNode;
+/** The dealt "stack" mark: three ledger lines, the last one short. */
+function Mark() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden>
+      <rect x="3" y="5" width="18" height="3" rx="1" className="fill-foreground" />
+      <rect x="3" y="10.5" width="18" height="3" rx="1" className="fill-foreground" />
+      <rect x="3" y="16" width="11" height="3" rx="1" className="fill-foreground" />
+    </svg>
+  );
 }
 
-function Sidebar() {
-  const pathname = usePathname();
-
+function Brand() {
   return (
-    <div className="flex h-full flex-col bg-sidebar dark:bg-sidebar border-r border-sidebar-border transition-colors duration-300">
-      {/* Logo */}
-      <div className="flex h-16 items-center border-b border-sidebar-border px-6">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center shadow-lg shadow-primary/30 dark:shadow-primary/20">
-            <span className="text-primary-foreground font-bold text-lg">F</span>
-          </div>
-          <span className="text-xl font-bold bg-gradient-to-r from-foreground to-foreground/80 bg-clip-text text-transparent">
-            Flow Analytics
-          </span>
-        </div>
-      </div>
+    <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-sm">
+      <Mark />
+      <span className="text-xl tracking-[-0.03em]">Flow Analytics</span>
+    </Link>
+  );
+}
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1 px-3 py-5">
-        {navigation.map((item) => {
-          const isActive = pathname === item.href;
-          return (
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
+  return (
+    <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
+      {theme === "dark" ? <Sun /> : <Moon />}
+    </Button>
+  );
+}
+
+function NavLinks({ vertical, onNavigate }: { vertical?: boolean; onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return (
+    <ul className={cn(vertical ? "flex flex-col" : "flex items-stretch gap-1 self-stretch")}>
+      {navigation.map((item) => {
+        const current = pathname === item.href;
+        return (
+          <li key={item.href} className={cn(!vertical && "flex")}>
             <Link
-              key={item.name}
               href={item.href}
+              onClick={onNavigate}
+              aria-current={current ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200",
-                isActive
-                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.02]"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:scale-[1.01]"
+                "relative flex items-center text-[15px] font-medium transition-colors duration-150",
+                vertical
+                  ? "h-14 border-b px-1 text-lg"
+                  : "px-3 after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-transparent",
+                current
+                  ? "text-foreground after:bg-foreground"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
-              <item.icon className={cn(
-                "h-5 w-5 transition-all",
-                isActive ? "scale-110" : ""
-              )} />
               {item.name}
             </Link>
-          );
-        })}
-      </nav>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-      {/* Chat with Data Button */}
-      <div className="p-4 border-t border-sidebar-border">
-        <Link href="/chat">
-          <Button className="w-full justify-start gap-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white shadow-lg shadow-emerald-600/30 dark:shadow-emerald-600/20 transition-all duration-300 hover:scale-[1.02]" size="lg">
-            <MessageSquare className="h-5 w-5" />
-            💬 Chat with AI
-          </Button>
-        </Link>
-        <p className="text-xs text-muted-foreground mt-2.5 text-center font-medium">
-          Ask questions in natural language!
-        </p>
-      </div>
+export function DashboardLayout({ children }: { children: ReactNode }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const onChat = pathname === "/chat";
+
+  return (
+    <div className="min-h-screen bg-background">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+
+      {/* One header, the same at every scroll depth: opaque, a hairline under it, nothing else sticky */}
+      <header className="sticky top-0 z-30 border-b bg-background">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-4 sm:px-6 lg:px-10">
+          <Brand />
+
+          <nav aria-label="Main" className="hidden h-full md:flex">
+            <NavLinks />
+          </nav>
+
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            {!onChat && (
+              <Button asChild className="hidden sm:inline-flex">
+                <Link href="/chat">Ask a question</Link>
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="icon"
+              className="md:hidden"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+            >
+              <Menu />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="right" className="w-full max-w-none border-l-0 bg-background px-6 pt-16 sm:max-w-sm">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <nav aria-label="Main">
+            <NavLinks vertical onNavigate={() => setMenuOpen(false)} />
+          </nav>
+          {!onChat && (
+            <Button asChild className="mt-8 w-full">
+              <Link href="/chat" onClick={() => setMenuOpen(false)}>
+                Ask a question
+              </Link>
+            </Button>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <main id="main" className={cn("mx-auto w-full max-w-[1280px] px-4 pt-8 sm:px-6 lg:px-10 lg:pt-10", onChat ? "pb-6" : "pb-24")}>
+        {children}
+      </main>
     </div>
   );
 }
 
-export function DashboardLayout({ children }: DashboardLayoutProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
+/** A page's h1 and one line under it. */
+export function PageHeader({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
   return (
-    <div className="flex h-screen overflow-hidden">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col">
-        <Sidebar />
-      </aside>
-
-      {/* Mobile Sidebar */}
-      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetContent side="left" className="w-64 p-0">
-          <Sidebar />
-        </SheetContent>
-      </Sheet>
-
-      {/* Main Content */}
-      <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Header */}
-        <header className="flex h-16 items-center justify-between border-b border-border bg-card dark:bg-card px-6 transition-colors duration-300">
-          <div className="flex items-center gap-4">
-            {/* Mobile Menu Button */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden hover:bg-accent"
-              onClick={() => setMobileMenuOpen(true)}
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-
-            {/* Search */}
-            <div className="relative hidden md:block">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="Search..."
-                className="w-72 pl-9 bg-muted/50 dark:bg-muted/30 border-border focus:bg-background dark:focus:bg-background/50 transition-colors"
-              />
-            </div>
-          </div>
-
-          {/* Right Side */}
-          <div className="flex items-center gap-3">
-            {/* Notifications */}
-            <Button variant="ghost" size="icon" className="relative hover:bg-accent">
-              <Bell className="h-5 w-5" />
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive animate-pulse" />
-            </Button>
-
-            {/* User Menu */}
-            <div className="flex items-center gap-3 rounded-lg hover:bg-accent px-2 py-1.5 cursor-pointer transition-colors">
-              <Avatar className="h-9 w-9 ring-2 ring-primary/20 dark:ring-primary/40">
-                <AvatarFallback className="bg-primary/10 text-primary font-semibold">JD</AvatarFallback>
-              </Avatar>
-              <div className="hidden md:block">
-                <p className="text-sm font-semibold">John Doe</p>
-                <p className="text-xs text-muted-foreground">Admin</p>
-              </div>
-              <ChevronDown className="hidden md:block h-4 w-4 text-muted-foreground" />
-            </div>
-          </div>
-        </header>
-
-        {/* Page Content */}
-        <main className="flex-1 overflow-y-auto bg-background dark:bg-background p-6 transition-colors duration-300">
-          {children}
-        </main>
+    <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+      <div className="enter max-w-[62ch]">
+        <h1 className="text-[2rem] leading-tight sm:text-[2.5rem]">{title}</h1>
+        <p className="mt-2 text-muted-foreground">{description}</p>
       </div>
+      {action}
     </div>
   );
 }

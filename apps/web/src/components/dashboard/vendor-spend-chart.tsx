@@ -1,103 +1,57 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { VendorSpend } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrencyWhole } from "@/lib/utils";
+import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
 
-export function VendorSpendChart() {
-  const [data, setData] = useState<VendorSpend[]>([]);
-  const [loading, setLoading] = useState(true);
+/**
+ * Vendors as ruled rows (name, amount, share) with a thin share line under each name.
+ * A list rather than a chart: long names such as "CPB SOFTWARE (GERMANY) GMBH" wrap instead of being cut.
+ */
+export function VendorSpendChart({ className }: { className?: string }) {
+  const [data, setData] = useState<VendorSpend[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const vendors = await apiClient.getTopVendors(10);
-        setData(vendors);
-      } catch (error) {
+    apiClient
+      .getTopVendors(10)
+      .then(setData)
+      .catch((error) => {
         console.error("Failed to fetch vendor spend:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchData();
+        setFailed(true);
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-48" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
+  const top = (data ?? []).slice(0, 6);
+  const max = Math.max(...top.map((v) => v.totalSpend), 1);
+  const share = (pct: number) => (pct > 0 && pct < 1 ? "under 1%" : `${pct.toFixed(0)}%`);
 
   return (
-    <Card className="chart-card">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          🏢 Top Vendors by Spend
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart 
-            data={data} 
-            layout="vertical"
-            margin={{ top: 5, right: 45, left: 10, bottom: 5 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.92 0.005 264)" className="dark:opacity-20" />
-            <XAxis 
-              type="number" 
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              tickFormatter={(value) => `€${(value / 1000).toFixed(0)}k`}
-            />
-            <YAxis 
-              type="category" 
-              dataKey="vendorName" 
-              tick={{ fontSize: 12, fill: "oklch(0.50 0.01 264)" }}
-              stroke="oklch(0.92 0.005 264)"
-              className="dark:stroke-border"
-              width={130}
-              tickFormatter={(name: string) => (name.length > 16 ? `${name.slice(0, 15).trimEnd()}…` : name)}
-            />
-            <Tooltip 
-              contentStyle={{ 
-                backgroundColor: 'oklch(1 0 0)', 
-                border: '1px solid oklch(0.92 0.005 264)',
-                borderRadius: '12px',
-                fontSize: 12,
-                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
-              }}
-              formatter={(value: number) => [formatCurrency(value), 'Total Spend']}
-            />
-            <Bar 
-              dataKey="totalSpend" 
-              fill="oklch(0.6 0.22 264)" 
-              radius={[0, 8, 8, 0]}
-              label={{ 
-                position: 'right',
-                formatter: (value: unknown) => {
-                  const numValue = typeof value === 'number' ? value : 0;
-                  return `${((numValue / data.reduce((sum, item) => sum + item.totalSpend, 0)) * 100).toFixed(1)}%`;
-                },
-                fontSize: 11,
-                fill: "oklch(0.50 0.01 264)"
-              }}
-            />
-          </BarChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
+    <Panel title="Vendors paid most" description="Total paid to each vendor and its share of all spend." className={className}>
+      {failed ? (
+        <PanelError what="vendor list" />
+      ) : !data ? (
+        <PanelSkeleton />
+      ) : data.length === 0 ? (
+        <PanelEmpty>No vendors yet. They appear here with the first invoice.</PanelEmpty>
+      ) : (
+        <ol>
+          {top.map((vendor) => (
+            <li key={vendor.vendorId} className="border-b py-3 first:pt-0 last:border-b-0">
+              <div className="flex items-baseline gap-4">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{vendor.vendorName}</span>
+                <span className="figures">{formatCurrencyWhole(vendor.totalSpend)}</span>
+                <span className="figures w-16 text-right text-muted-foreground">{share(vendor.percentage)}</span>
+              </div>
+              <div className="mt-2 h-1 rounded-[1px] bg-muted" aria-hidden>
+                <div className="h-full rounded-[1px] bg-primary" style={{ width: `${(vendor.totalSpend / max) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
   );
 }
