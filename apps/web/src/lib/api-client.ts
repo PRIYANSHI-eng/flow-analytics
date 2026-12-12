@@ -11,6 +11,9 @@ import type {
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const VANNA_API_URL = process.env.NEXT_PUBLIC_VANNA_API_URL || 'http://localhost:8000';
 
+// An error the API meant the visitor to read, such as a rate limit message
+export class ChatApiError extends Error {}
+
 class ApiClient {
   private async fetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -85,6 +88,9 @@ class ApiClient {
     });
 
     if (!response.ok) {
+      // The API explains rate limits and invalid questions in plain words
+      const body = await response.json().catch(() => null);
+      if (typeof body?.error === 'string') throw new ChatApiError(body.error);
       throw new Error(`Chat API Error: ${response.statusText}`);
     }
 

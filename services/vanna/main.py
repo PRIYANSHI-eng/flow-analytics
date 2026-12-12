@@ -3,11 +3,11 @@ Vanna AI Service - Natural Language to SQL
 FastAPI server for converting natural language queries to SQL using Groq LLM
 """
 
+import hmac
 import os
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 import logging
 
@@ -23,22 +23,35 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Initialize FastAPI app
+IS_DEVELOPMENT = os.getenv("ENVIRONMENT", "production").lower() == "development"
+
+# Initialize FastAPI app. The interactive docs are a local tool only: in
+# production they would hand anyone a ready-made form for spending Groq quota.
 app = FastAPI(
     title="Vanna AI Service",
     description="Natural Language to SQL conversion using Groq and Vanna AI",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/docs" if IS_DEVELOPMENT else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if IS_DEVELOPMENT else None,
 )
 
-# Configure CORS
-allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:3001").split(",")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS middleware: browsers never call this service. Only the Express API
+# does, server to server, and it proves itself with the shared key below.
+
+
+def require_internal_key(x_internal_key: Optional[str] = Header(None)):
+    """Reject requests that do not carry the key shared with the Express API"""
+    expected = os.getenv("VANNA_INTERNAL_KEY", "")
+    if not expected:
+        if IS_DEVELOPMENT:
+            return
+        # Fail closed: a missing key in production must not open the service
+        logger.error("VANNA_INTERNAL_KEY is not set; refusing /ask requests")
+        raise HTTPException(status_code=503, detail="Service not configured")
+    if not hmac.compare_digest(x_internal_key or "", expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
 
 # Initialize Vanna Service
 vanna_service: Optional[VannaService] = None
@@ -67,7 +80,7 @@ async def startup_event():
 
 # Request/Response Models
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(..., min_length=1, max_length=500)
     
     class Config:
         json_schema_extra = {
@@ -96,22 +109,6 @@ class AskResponse(BaseModel):
         }
 
 
-class TrainRequest(BaseModel):
-    ddl: Optional[str] = None
-    documentation: Optional[str] = None
-    sql_examples: Optional[List[Dict[str, str]]] = None
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "sql_examples": [
-                    {
-                        "question": "Show top 5 vendors by spend",
-                        "sql": "SELECT v.vendor_name, SUM(i.total_amount) as total FROM vendors v JOIN invoices i ON v.id = i.vendor_id GROUP BY v.id ORDER BY total DESC LIMIT 5"
-                    }
-                ]
-            }
-        }
 
 
 # API Endpoints
@@ -123,8 +120,7 @@ async def root():
         "version": "1.0.0",
         "status": "running",
         "endpoints": {
-            "/ask": "Convert natural language to SQL and execute",
-            "/train": "Train the model with SQL examples",
+            "/ask": "Convert natural language to SQL and execute (internal key required)",
             "/health": "Health check"
         }
     }
@@ -144,7 +140,7 @@ async def health_check():
     }
 
 
-@app.post("/ask", response_model=AskResponse)
+@app.post("/ask", response_model=AskResponse, dependencies=[Depends(require_internal_key)])
 async def ask_question(request: AskRequest):
     """
     Convert natural language question to SQL and execute it
@@ -171,77 +167,20 @@ async def ask_question(request: AskRequest):
             error=None
         )
     
+    except ValueError as e:
+        # Raised by the read-only guard with a message meant for the visitor
+        logger.warning(f"Question rejected: {str(e)}")
+        return AskResponse(question=request.question, sql="", results=[], success=False, error=str(e))
     except Exception as e:
+        # Database and LLM errors stay in the log: they can reveal internals
         logger.error(f"Error processing question: {str(e)}")
         return AskResponse(
             question=request.question,
             sql="",
             results=[],
             success=False,
-            error=str(e)
+            error="I couldn't answer that question. Try rephrasing it."
         )
-
-
-@app.post("/train")
-async def train_model(request: TrainRequest):
-    """
-    Train the Vanna model with additional context
-    
-    - **ddl**: Database schema DDL statements
-    - **documentation**: Documentation about the database
-    - **sql_examples**: List of question-SQL pairs for training
-    """
-    if vanna_service is None:
-        raise HTTPException(status_code=503, detail="Vanna service not initialized")
-    
-    try:
-        training_count = 0
-        
-        if request.ddl:
-            vanna_service.train_ddl(request.ddl)
-            training_count += 1
-        
-        if request.documentation:
-            vanna_service.train_documentation(request.documentation)
-            training_count += 1
-        
-        if request.sql_examples:
-            for example in request.sql_examples:
-                vanna_service.train_sql(example["question"], example["sql"])
-                training_count += 1
-        
-        return {
-            "success": True,
-            "message": f"Model trained with {training_count} new examples",
-            "count": training_count
-        }
-    
-    except Exception as e:
-        logger.error(f"Error training model: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.get("/generate-sql/{question}")
-async def generate_sql_only(question: str):
-    """
-    Generate SQL without executing (for testing)
-    
-    - **question**: Natural language question
-    - Returns only the generated SQL
-    """
-    if vanna_service is None:
-        raise HTTPException(status_code=503, detail="Vanna service not initialized")
-    
-    try:
-        sql = await vanna_service.generate_sql(question)
-        return {
-            "question": question,
-            "sql": sql,
-            "note": "SQL not executed. Use /ask to execute."
-        }
-    except Exception as e:
-        logger.error(f"Error generating SQL: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":

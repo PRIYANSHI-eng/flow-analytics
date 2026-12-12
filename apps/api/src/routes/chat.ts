@@ -1,26 +1,29 @@
 import { Router } from 'express'
 import fetch from 'node-fetch'
+import { checkQuestion } from '../lib/security'
 
 const router = Router()
 
 // POST /api/chat-with-data - Forward to Vanna AI
 router.post('/', async (req, res) => {
+  const checked = checkQuestion(req.body?.question)
+  if ('error' in checked) {
+    return res.status(400).json({ error: checked.error })
+  }
+  const { question } = checked
+
   try {
-    const { question } = req.body
-
-    if (!question) {
-      return res.status(400).json({ error: 'Question is required' })
-    }
-
     const vannaUrl = process.env.VANNA_API_BASE_URL || 'http://localhost:8000'
 
     console.log('🤖 Forwarding question to Vanna AI:', question)
 
-    // Forward request to Vanna AI service
+    // The Vanna service accepts only requests carrying this shared key,
+    // so it cannot be called directly to spend the Groq quota
     const response = await fetch(`${vannaUrl}/ask`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'X-Internal-Key': process.env.VANNA_INTERNAL_KEY || '',
       },
       body: JSON.stringify({ question }),
     })
@@ -31,8 +34,7 @@ router.post('/', async (req, res) => {
       throw new Error(`Vanna API error: ${response.statusText}`)
     }
 
-    const data = await response.json()
-    console.log('✅ Vanna response:', data)
+    const data: any = await response.json()
 
     res.json({
       question,
@@ -42,11 +44,9 @@ router.post('/', async (req, res) => {
       error: data.error,
     })
   } catch (error) {
+    // Details go to the server log only, never to the visitor
     console.error('❌ Error in chat endpoint:', error)
-    res.status(500).json({ 
-      error: 'Failed to process chat query',
-      details: error instanceof Error ? error.message : 'Unknown error'
-    })
+    res.status(500).json({ error: 'Failed to process chat query' })
   }
 })
 
