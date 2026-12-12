@@ -1,22 +1,19 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma'
+import { parsePaging } from '../lib/security'
 
 const router = Router()
 
 // GET /api/invoices - List invoices with filtering
 router.get('/', async (req, res) => {
   try {
-    const { 
-      search, 
-      page = '1', 
-      pageSize = '10', 
-      sortBy = 'invoiceDate', 
-      sortOrder = 'desc' 
-    } = req.query
+    const { page, pageSize, sortBy = 'invoiceDate' } = req.query
+    // Only plain values reach the query: anything else falls back to a default
+    const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : 'desc'
+    const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 100) : ''
 
-    const pageNum = parseInt(page as string)
-    const pageSizeNum = parseInt(pageSize as string)
-    const skip = (pageNum - 1) * pageSizeNum
+    // Clamped so one request cannot ask for every row at once
+    const { pageNum, pageSizeNum, skip } = parsePaging(page, pageSize)
 
     // Invoices without a date go last in either direction
     const orderBy: any = sortBy === 'amount' || sortBy === 'totalAmount'
@@ -27,8 +24,8 @@ router.get('/', async (req, res) => {
 
     if (search) {
       where.OR = [
-        { invoiceCode: { contains: search as string, mode: 'insensitive' } },
-        { vendor: { name: { contains: search as string, mode: 'insensitive' } } },
+        { invoiceCode: { contains: search, mode: 'insensitive' } },
+        { vendor: { name: { contains: search, mode: 'insensitive' } } },
       ]
     }
 

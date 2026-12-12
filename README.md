@@ -74,8 +74,22 @@ Flow Analytics is an intelligent invoice analytics platform that combines powerf
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/health` | GET | Service health check |
-| `/ask` | POST | Natural language to SQL + execution |
-| `/docs` | GET | Interactive API documentation |
+| `/ask` | POST | Natural language to SQL + execution (internal key required) |
+| `/docs` | GET | Interactive API documentation (local development only) |
+
+## Security
+
+The dashboard is a public demo with sample data, so it has no login. These limits keep it safe to leave open:
+
+- **Read-only AI queries:** generated SQL must be a single `SELECT`/`WITH` query and runs in a read-only transaction with a 10-second timeout and a 200-row cap.
+- **Rate limits:** 120 API requests and 10 chat questions per minute for each visitor. Counts are kept in memory, so each Vercel instance keeps its own count.
+- **Private AI service:** `/ask` accepts only requests carrying `VANNA_INTERNAL_KEY`, which only the Express API has. Without the key in production, the service refuses requests rather than running open.
+- **Browser access:** only the sites in `ALLOWED_ORIGINS` can call the API from a browser.
+- **Input limits:** questions are capped at 500 characters and invoice pages at 100 rows; error responses never include internal details.
+
+Set the same `VANNA_INTERNAL_KEY` on the API (Vercel) and the AI service (Render). Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+
+Tests: `npm test` in `apps/api`, and `pytest` in `services/vanna` (Python 3.11, as on Render).
 
 ## Assignment Requirements
 

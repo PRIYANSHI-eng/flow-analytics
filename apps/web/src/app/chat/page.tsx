@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Send, Bot, User, Database, Loader2 } from "lucide-react";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, ChatApiError } from "@/lib/api-client";
 import type { ChatMessage } from "@/types";
 import {
   Table,
@@ -101,7 +101,9 @@ export default function ChatPage() {
     } catch (error) {
       const errorMessage: ChatMessage = {
         role: "assistant",
-        content: "Sorry, I encountered an error processing your request. Please try again.",
+        content: error instanceof ChatApiError
+          ? error.message
+          : "Sorry, I encountered an error processing your request. Please try again.",
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -266,6 +268,7 @@ export default function ChatPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask a question about your data..."
+              maxLength={500}
               disabled={loading}
               className="flex-1 bg-background"
             />
