@@ -1,19 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { CashOutflow } from "@/types";
-import { useReducedMotion } from "@/hooks/use-reduced-motion";
-import { formatCurrency, formatCurrencyCompact, plural } from "@/lib/utils";
+import { formatCurrencyWhole } from "@/lib/utils";
 import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
-import { ChartTooltip, axisTick } from "./chart-tooltip";
 
-/** Spend per invoice-size band. Bars show euros; the number above each is the invoice count. */
-export function CashOutflowChart({ delay = 0, className }: { delay?: number; className?: string }) {
+/** "€0-€1k" -> "Up to €1k", "€10k+" -> "Over €10k": the range in words. */
+function rangeLabel(range: string) {
+  const parts = range.replace(/\s/g, "").split(/[-–]/);
+  if (range.trim().endsWith("+")) return `Over ${range.replace("+", "").trim()}`;
+  if (parts.length === 2 && /^€?0$/.test(parts[0])) return `Up to ${parts[1]}`;
+  if (parts.length === 2) return `${parts[0]} to ${parts[1]}`;
+  return range;
+}
+
+/**
+ * Invoices grouped by size, as a table: count and spend side by side,
+ * each with its number written out and a share line for spend.
+ */
+export function CashOutflowChart({ className }: { className?: string }) {
   const [data, setData] = useState<CashOutflow[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const reduced = useReducedMotion();
 
   useEffect(() => {
     apiClient
@@ -25,59 +33,44 @@ export function CashOutflowChart({ delay = 0, className }: { delay?: number; cla
       });
   }, []);
 
+  const max = Math.max(...(data ?? []).map((r) => r.amount), 1);
+
   return (
-    <Panel
-      title="Spend by invoice size"
-      description="Bars show spend in each amount range; the number above is how many invoices."
-      delay={delay}
-      className={className}
-    >
+    <Panel title="Spend by invoice size" description="How many invoices fall in each amount range, and what they add up to." className={className}>
       {failed ? (
-        <PanelError what="spend by invoice size" />
+        <PanelError what="invoice size table" />
       ) : !data ? (
         <PanelSkeleton />
       ) : data.length === 0 ? (
         <PanelEmpty>No invoices yet.</PanelEmpty>
       ) : (
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={data} margin={{ top: 24, right: 4, left: 0, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="range" tick={axisTick} tickLine={false} axisLine={false} tickMargin={8} />
-            <YAxis tickFormatter={formatCurrencyCompact} tick={axisTick} tickLine={false} axisLine={false} width={52} />
-            <Tooltip
-              cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-              content={({ active, payload }) => (
-                <ChartTooltip
-                  active={active}
-                  payload={payload}
-                  title={(d: CashOutflow) => d.range}
-                  rows={(d: CashOutflow) => [
-                    { label: "Spend", value: formatCurrency(d.amount), color: "var(--chart-1)" },
-                    { label: "Invoices", value: plural(d.count, "invoice") },
-                  ]}
-                />
-              )}
-            />
-            <Bar
-              dataKey="amount"
-              name="Spend"
-              fill="var(--chart-1)"
-              radius={[4, 4, 0, 0]}
-              maxBarSize={56}
-              isAnimationActive={!reduced}
-              animationDuration={800}
-              animationEasing="ease-out"
-            >
-              <LabelList
-                dataKey="count"
-                position="top"
-                offset={8}
-                className="fill-muted-foreground text-xs tabular-nums"
-                formatter={(value: unknown) => (typeof value === "number" && value > 0 ? value.toLocaleString() : "")}
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b text-[13px] font-medium text-muted-foreground">
+              <th scope="col" className="pb-2 font-medium">Invoice amount</th>
+              <th scope="col" className="pb-2 text-right font-medium">Invoices</th>
+              <th scope="col" className="pb-2 pl-6 text-right font-medium">Spend</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row) => (
+              <tr key={row.range} className="border-b last:border-b-0">
+                <th scope="row" className="py-3 font-normal">{rangeLabel(row.range)}</th>
+                <td className="figures py-3 text-right">{row.count.toLocaleString()}</td>
+                <td className="py-3 pl-6">
+                  <div className="flex items-center justify-end gap-3">
+                    <div className="hidden h-1 w-24 rounded-[1px] bg-muted sm:block" aria-hidden>
+                      <div className="ml-auto h-full rounded-[1px] bg-primary" style={{ width: `${(row.amount / max) * 100}%` }} />
+                    </div>
+                    <span className={row.amount === 0 ? "figures text-muted-foreground" : "figures"}>
+                      {formatCurrencyWhole(row.amount)}
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </Panel>
   );

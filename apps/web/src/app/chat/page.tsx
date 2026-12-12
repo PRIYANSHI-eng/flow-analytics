@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowUp, Check, Copy, RotateCcw } from "lucide-react";
 import { DashboardLayout, PageHeader } from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
 import { apiClient, ChatApiError } from "@/lib/api-client";
@@ -11,7 +11,7 @@ import { cn, plural } from "@/lib/utils";
 const MAX_LENGTH = 500;
 
 const WELCOME =
-  "Ask anything about the sample invoices: vendors, totals, months or invoice sizes. I turn each question into SQL, run it read-only and show you the rows.";
+  "Ask about vendors, totals, months or invoice sizes. Each answer shows the SQL that was run and the rows it returned.";
 
 const SUGGESTIONS = [
   "Show the top 5 vendors by total spend",
@@ -103,114 +103,96 @@ export default function ChatPage() {
 
   return (
     <DashboardLayout>
-      <div className="flex h-[calc(100dvh-8.5rem)] flex-col lg:h-[calc(100dvh-4rem)]">
+      <div className="flex h-[calc(100dvh-4rem-2rem-1.5rem)] flex-col lg:h-[calc(100dvh-4rem-2.5rem-1.5rem)]">
         <PageHeader
-          title="Ask your data"
-          description="Questions become SQL that runs read-only against the sample invoices."
+          title="Ask about your invoices"
+          description="Write a question in plain English. It becomes SQL, runs read-only on the invoices, and the rows come back here."
           action={
             !onlyWelcome && (
-              <Button variant="outline" size="sm" onClick={clearChat}>
+              <Button variant="secondary" onClick={clearChat}>
                 <RotateCcw aria-hidden />
-                New conversation
+                Start a new conversation
               </Button>
             )
           }
         />
 
-        <section className="rise flex min-h-0 flex-1 flex-col rounded-xl border bg-card" style={{ "--rise-delay": "60ms" } as React.CSSProperties}>
-          {/* Messages */}
-          <div className="flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-6" aria-live="polite">
-            {messages.map((message, idx) =>
-              message.role === "user" ? (
-                <div key={idx} className="rise flex justify-end">
-                  <div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm leading-relaxed text-primary-foreground">
-                    {message.content}
+        <section aria-label="Conversation" className="flex min-h-0 flex-1 flex-col border-t">
+          <div className="flex-1 overflow-y-auto py-6" aria-live="polite">
+            <div className="max-w-[60rem] space-y-8">
+              {messages.map((message, idx) =>
+                message.role === "user" ? (
+                  <div key={idx} className="border-l-2 border-foreground pl-4">
+                    <p className="text-[13px] font-medium text-muted-foreground">Your question, {formatTime(message.timestamp)}</p>
+                    <p className="mt-1 text-xl leading-snug">{message.content}</p>
                   </div>
-                </div>
-              ) : (
-                <div key={idx} className="rise flex gap-3">
-                  <AssistantMark />
-                  <div className="min-w-0 flex-1 space-y-3">
-                    <p className="max-w-[68ch] text-sm leading-relaxed">{message.content}</p>
+                ) : (
+                  <div key={idx} className="space-y-4 pl-[18px]">
+                    <p className="max-w-[62ch] leading-relaxed">{message.content}</p>
                     {message.sql && <SqlBlock sql={message.sql} />}
                     {message.results && message.results.length > 0 && <ResultsTable results={message.results} />}
-                    <p className="text-xs text-muted-foreground">{formatTime(message.timestamp)}</p>
+                  </div>
+                )
+              )}
+
+              {onlyWelcome && (
+                <div className="pl-[18px]">
+                  <p className="mb-3 text-[13px] font-medium text-muted-foreground">Try one of these</p>
+                  <div className="flex flex-wrap gap-2">
+                    {SUGGESTIONS.map((suggestion) => (
+                      <Button key={suggestion} variant="secondary" onClick={() => ask(suggestion)} disabled={loading} className="h-auto min-h-11 whitespace-normal py-2 text-left">
+                        {suggestion}
+                      </Button>
+                    ))}
                   </div>
                 </div>
-              )
-            )}
+              )}
 
-            {onlyWelcome && (
-              <div className="rise flex flex-wrap gap-2 pl-11" style={{ "--rise-delay": "160ms" } as React.CSSProperties}>
-                {SUGGESTIONS.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => ask(suggestion)}
-                    disabled={loading}
-                    className="cursor-pointer rounded-full border bg-background px-3.5 py-1.5 text-sm transition-colors duration-150 hover:border-primary/40 hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            )}
+              {loading && (
+                <p className="flex items-center gap-3 pl-[18px] text-muted-foreground" role="status">
+                  <span className="size-4 rounded-full border-2 border-current border-r-transparent [animation:spin_1s_linear_infinite]" aria-hidden />
+                  Writing the SQL and running it
+                </p>
+              )}
 
-            {loading && (
-              <div className="flex items-center gap-3">
-                <AssistantMark />
-                <div className="flex items-center gap-1 py-2" role="status">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="typing-dot size-1.5 rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
-                  ))}
-                  <span className="sr-only">Writing and running the query</span>
-                </div>
-              </div>
-            )}
-
-            <div ref={endRef} />
+              <div ref={endRef} />
+            </div>
           </div>
 
-          {/* Composer */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               ask(input);
             }}
-            className="border-t p-3 sm:p-4"
+            className="border-t pt-4"
           >
-            <div className="flex items-center gap-2 rounded-xl border bg-background py-1.5 pl-4 pr-1.5 transition-colors focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20">
+            <label htmlFor="question" className="mb-1.5 block text-[13px] font-medium text-muted-foreground">
+              Your question
+            </label>
+            <div className="flex items-center gap-2">
               <input
+                id="question"
                 ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about vendors, totals or months"
-                aria-label="Your question"
+                placeholder="Which vendor did we pay most in August?"
                 maxLength={MAX_LENGTH}
                 disabled={loading}
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
+                className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-4 text-base outline-none transition-[border-color] duration-150 placeholder:text-muted-foreground focus:border-foreground disabled:opacity-60"
               />
-              {input.length > MAX_LENGTH - 100 && (
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {input.length}/{MAX_LENGTH}
-                </span>
-              )}
-              <Button type="submit" size="icon-sm" disabled={loading || !input.trim()} aria-label="Send question" className="rounded-lg">
-                <ArrowUp />
+              <Button type="submit" disabled={loading || !input.trim()}>
+                <ArrowUp aria-hidden />
+                <span className="hidden sm:inline">Ask</span>
+                <span className="sr-only sm:hidden">Ask</span>
               </Button>
             </div>
+            <p className="figures mt-1.5 h-5 text-[13px] text-muted-foreground">
+              {input.length > MAX_LENGTH - 100 ? `${MAX_LENGTH - input.length} characters left` : ""}
+            </p>
           </form>
         </section>
       </div>
     </DashboardLayout>
-  );
-}
-
-function AssistantMark() {
-  return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground" aria-hidden>
-      <Sparkles className="size-4" />
-    </span>
   );
 }
 
@@ -228,19 +210,19 @@ function SqlBlock({ sql }: { sql: string }) {
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-muted/50">
-      <div className="flex items-center justify-between border-b px-3 py-1.5">
-        <span className="text-xs font-medium text-muted-foreground">SQL</span>
+    <div className="overflow-hidden rounded-md bg-muted">
+      <div className="flex items-center justify-between pl-4 pr-1">
+        <span className="text-[13px] font-medium text-muted-foreground">SQL that ran</span>
         <button
           type="button"
           onClick={copy}
-          className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="press inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground"
         >
-          {copied ? <Check className="size-3.5 text-positive" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+          {copied ? "Copied" : "Copy SQL"}
         </button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12.5px] leading-relaxed">
+      <pre className="overflow-x-auto px-4 pb-3 font-mono text-[13px] leading-relaxed">
         <code>{sql}</code>
       </pre>
     </div>
@@ -260,14 +242,14 @@ function ResultsTable({ results }: { results: Record<string, unknown>[] }) {
 
   return (
     <div>
-      <div className="max-h-72 overflow-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-card">
+      <div className="max-h-72 overflow-auto border-y">
+        <table className="w-full text-[15px]">
+          <thead className="sticky top-0 bg-background">
             <tr className="border-b">
               {columns.map((col) => (
                 <th
                   key={col}
-                  className={cn("whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground", isNumber(col) && "text-right")}
+                  className={cn("whitespace-nowrap py-2 pr-6 text-left text-[13px] font-medium text-muted-foreground", isNumber(col) && "text-right")}
                 >
                   {col}
                 </th>
@@ -278,7 +260,7 @@ function ResultsTable({ results }: { results: Record<string, unknown>[] }) {
             {results.map((row, idx) => (
               <tr key={idx} className="border-b last:border-0">
                 {columns.map((col) => (
-                  <td key={col} className={cn("whitespace-nowrap px-3 py-2", isNumber(col) && "text-right tabular-nums")}>
+                  <td key={col} className={cn("whitespace-nowrap py-2 pr-6", isNumber(col) && "figures text-right")}>
                     {formatCell(col, row[col])}
                   </td>
                 ))}
@@ -287,7 +269,7 @@ function ResultsTable({ results }: { results: Record<string, unknown>[] }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-1.5 text-xs text-muted-foreground">{plural(results.length, "row")}</p>
+      <p className="mt-1.5 text-[13px] text-muted-foreground">{plural(results.length, "row")}</p>
     </div>
   );
 }

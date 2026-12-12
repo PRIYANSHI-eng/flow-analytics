@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -8,47 +8,42 @@ interface PanelProps {
   action?: ReactNode;
   children: ReactNode;
   className?: string;
-  /** Position in the page-load sequence, in ms */
-  delay?: number;
 }
 
-/** A white surface with a hairline border: the one container used on every page. */
-export function Panel({ title, description, action, children, className, delay = 0 }: PanelProps) {
+/**
+ * A section of the page: a hairline, a heading with a noun in it, one line under it, then the data.
+ * No box, no shadow and no entrance: content stands on the ground (design-taste-frontend cards.md:
+ * never text in a box in a box; motion.md: nothing fades in as the page loads or scrolls).
+ */
+export function Panel({ title, description, action, children, className }: PanelProps) {
   return (
-    <section
-      className={cn("rise flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground", className)}
-      style={{ "--rise-delay": `${delay}ms` } as CSSProperties}
-    >
-      <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold leading-6">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+    <section className={cn("flex min-w-0 flex-col border-t pt-5", className)}>
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 max-w-[62ch]">
+          <h2 className="text-[1.375rem] leading-tight">{title}</h2>
+          {description && <p className="mt-1 text-[15px] text-muted-foreground">{description}</p>}
         </div>
         {action}
       </header>
-      <div className="flex-1 px-5 pb-5 pt-4">{children}</div>
+      <div className="flex-1">{children}</div>
     </section>
   );
 }
 
-export function PanelSkeleton({ height = 260 }: { height?: number }) {
-  return <Skeleton className="w-full rounded-lg" style={{ height }} />;
+export function PanelSkeleton({ height = 240 }: { height?: number }) {
+  return <Skeleton className="w-full rounded-md bg-muted" style={{ height }} />;
 }
 
-/** Shown when a request fails: says what happened and what to do. */
+/** A request failed: say what and what to do. */
 export function PanelError({ what }: { what: string }) {
   return (
-    <p className="flex h-full min-h-32 items-center justify-center rounded-lg border border-dashed px-4 text-center text-sm text-muted-foreground">
-      Couldn&apos;t load {what}. Refresh the page to try again.
+    <p className="flex min-h-32 items-center rounded-md bg-muted px-5 text-[15px]">
+      {`The ${what} didn't load. Refresh the page to try again.`}
     </p>
   );
 }
 
-/** Shown when a chart has nothing to plot. */
+/** Nothing to show yet. */
 export function PanelEmpty({ children }: { children: ReactNode }) {
-  return (
-    <p className="flex h-full min-h-32 items-center justify-center px-4 text-center text-sm text-muted-foreground">
-      {children}
-    </p>
-  );
+  return <p className="flex min-h-32 items-center rounded-md bg-muted px-5 text-[15px]">{children}</p>;
 }

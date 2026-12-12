@@ -1,21 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { apiClient } from "@/lib/api-client";
 import type { CategorySpend } from "@/types";
-import { useReducedMotion } from "@/hooks/use-reduced-motion";
-import { formatCurrency, formatCurrencyCompact, formatCurrencyWhole } from "@/lib/utils";
+import { formatCurrencyWhole } from "@/lib/utils";
 import { Panel, PanelEmpty, PanelError, PanelSkeleton } from "./panel";
-import { ChartTooltip } from "./chart-tooltip";
 
-const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-5)", "var(--chart-4)"];
+// Two tones of the one teal, then a hatch so a third category never relies on colour alone
+const fills = [
+  "var(--primary)",
+  "var(--tint)",
+  "repeating-linear-gradient(135deg, var(--tint) 0 3px, transparent 3px 7px)",
+];
 
-/** Donut with the total in the middle and a labelled list, so no slice depends on colour alone. */
-export function CategorySpendChart({ delay = 0, className }: { delay?: number; className?: string }) {
+/**
+ * Share of spend per category as one divided bar with the names written beside it.
+ * There are only a few categories, so a donut would spend a whole panel on two slices.
+ */
+export function CategorySpendChart({ className }: { className?: string }) {
   const [data, setData] = useState<CategorySpend[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const reduced = useReducedMotion();
 
   useEffect(() => {
     apiClient
@@ -27,76 +31,51 @@ export function CategorySpendChart({ delay = 0, className }: { delay?: number; c
       });
   }, []);
 
-  // Categories with no spend would be invisible slices; leave them out
-  const slices = (data ?? []).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount);
-  const total = slices.reduce((sum, c) => sum + c.amount, 0);
+  const shown = (data ?? []).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount);
+  const total = shown.reduce((sum, c) => sum + c.amount, 0);
+  const empty = (data ?? []).filter((c) => c.amount <= 0).map((c) => c.category);
+  const pct = (amount: number) => Math.round((amount / total) * 100);
+  const fill = (i: number) => fills[Math.min(i, fills.length - 1)];
 
   return (
-    <Panel title="Spend by category" description="Share of all invoice spend, per account." delay={delay} className={className}>
+    <Panel
+      title="Spend by category"
+      description={total > 0 ? `${formatCurrencyWhole(total)} across all invoices.` : undefined}
+      className={className}
+    >
       {failed ? (
-        <PanelError what="category spend" />
+        <PanelError what="category split" />
       ) : !data ? (
-        <PanelSkeleton />
-      ) : slices.length === 0 ? (
+        <PanelSkeleton height={120} />
+      ) : shown.length === 0 ? (
         <PanelEmpty>No categorised spend yet.</PanelEmpty>
       ) : (
-        <div className="flex h-full flex-col items-center gap-5 sm:flex-row sm:gap-10 xl:flex-col xl:gap-5">
-          <div className="relative size-44 shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={slices as unknown as Record<string, unknown>[]}
-                  dataKey="amount"
-                  nameKey="category"
-                  innerRadius="72%"
-                  outerRadius="100%"
-                  paddingAngle={slices.length > 1 ? 2 : 0}
-                  cornerRadius={3}
-                  stroke="none"
-                  startAngle={90}
-                  endAngle={-270}
-                  isAnimationActive={!reduced}
-                  animationDuration={900}
-                  animationEasing="ease-out"
-                >
-                  {slices.map((slice, i) => (
-                    <Cell key={slice.category} fill={COLORS[i % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  content={({ active, payload }) => (
-                    <ChartTooltip
-                      active={active}
-                      payload={payload}
-                      title={(d: CategorySpend) => d.category}
-                      rows={(d: CategorySpend) => [
-                        { label: "Spend", value: formatCurrency(d.amount) },
-                        { label: "Share", value: `${((d.amount / total) * 100).toFixed(1)}%` },
-                      ]}
-                    />
-                  )}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-lg font-semibold tabular-nums">{formatCurrencyCompact(total)}</span>
-              <span className="text-xs text-muted-foreground">total</span>
-            </div>
+        <>
+          <div
+            className="flex h-10 gap-0.5 overflow-hidden rounded-sm"
+            role="img"
+            aria-label={shown.map((c) => `${c.category} ${pct(c.amount)}%`).join(", ")}
+          >
+            {shown.map((c, i) => (
+              <div key={c.category} style={{ flexGrow: c.amount, background: fill(i) }} />
+            ))}
           </div>
 
-          <ul className="w-full max-w-md space-y-2.5 text-sm">
-            {slices.map((slice, i) => (
-              <li key={slice.category} className="flex items-center gap-2.5">
-                <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: COLORS[i % COLORS.length] }} aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{slice.category}</span>
-                <span className="font-medium tabular-nums">{formatCurrencyWhole(slice.amount)}</span>
-                <span className="w-12 text-right text-muted-foreground tabular-nums">
-                  {((slice.amount / total) * 100).toFixed(0)}%
-                </span>
-              </li>
+          <dl className="mt-5">
+            {shown.map((c, i) => (
+              <div key={c.category} className="flex items-baseline gap-3 border-b py-3 last:border-b-0">
+                <span className="size-3 shrink-0 translate-y-px rounded-[2px]" style={{ background: fill(i) }} aria-hidden />
+                <dt className="min-w-0 flex-1">{c.category}</dt>
+                <dd className="figures">{formatCurrencyWhole(c.amount)}</dd>
+                <dd className="figures w-11 text-right text-muted-foreground">{pct(c.amount)}%</dd>
+              </div>
             ))}
-          </ul>
-        </div>
+          </dl>
+
+          {empty.length > 0 && (
+            <p className="mt-3 text-[15px] text-muted-foreground">No spend yet in {empty.join(", ")}.</p>
+          )}
+        </>
       )}
     </Panel>
   );

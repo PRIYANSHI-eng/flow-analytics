@@ -1,148 +1,61 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LucideIcon } from "lucide-react";
-import { ArrowDownRight, ArrowUpRight, FileText, Receipt, Upload, Wallet } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { StatsOverview } from "@/types";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useCountUp } from "@/hooks/use-count-up";
-import { cn, formatCurrency, formatMonth } from "@/lib/utils";
+import { formatCurrency, plural } from "@/lib/utils";
 
-interface Figure {
-  label: string;
-  value: number;
-  format: (value: number) => string;
-  change: number | null;
-  note: string;
-  icon: LucideIcon;
-}
+const monthName = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
 
-// Hairlines between cells: 2 columns on small screens, 4 in a row on large ones
-const cellBorders = [
-  "",
-  "border-l",
-  "border-t lg:border-t-0 lg:border-l",
-  "border-l border-t lg:border-t-0",
-];
-
-const formatCount = (value: number) => Math.round(value).toLocaleString();
-
-// One decimal only where it matters: 4.3%, but 14% and 100%
-const formatChange = (change: number) => {
-  const size = Math.abs(change);
-  return size < 10 ? size.toFixed(1) : size.toFixed(0);
-};
-
+/**
+ * The page's title band: the palette's one inverted field, teal with paper-coloured type.
+ * The key figures sit in a sentence with their units instead of a strip of stat boxes
+ * (design-taste-frontend copy-tells.md: "the strip of figures"). Its lines rise once on load.
+ */
 export function OverviewCards() {
   const [stats, setStats] = useState<StatsOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     apiClient
       .getStats()
       .then(setStats)
-      .catch((error) => console.error("Failed to fetch stats:", error))
-      .finally(() => setLoading(false));
+      .catch((error) => {
+        console.error("Failed to fetch stats:", error);
+        setFailed(true);
+      });
   }, []);
 
-  const period = stats?.period;
-  const comparison = period ? `vs ${formatMonth(period.previousMonth)}` : "vs last month";
-
-  const figures: Figure[] = stats
-    ? [
-        {
-          label: period ? `Spent in ${period.year}` : "Spent this year",
-          value: stats.totalSpend.current,
-          format: formatCurrency,
-          change: stats.totalSpend.change,
-          note: period ? `Through ${formatMonth(period.month)}` : "Year to date",
-          icon: Wallet,
-        },
-        {
-          label: "Invoices",
-          value: stats.invoiceCount.current,
-          format: formatCount,
-          change: stats.invoiceCount.change,
-          note: "All time",
-          icon: FileText,
-        },
-        {
-          label: "Documents",
-          value: stats.documentUploads.current,
-          format: formatCount,
-          change: stats.documentUploads.change,
-          note: "All time",
-          icon: Upload,
-        },
-        {
-          label: "Average invoice",
-          value: stats.avgInvoiceValue.current,
-          format: formatCurrency,
-          change: stats.avgInvoiceValue.change,
-          note: "All time",
-          icon: Receipt,
-        },
-      ]
-    : [];
+  const year = stats?.period?.year;
 
   return (
-    <section aria-label="Key figures" className="rise overflow-hidden rounded-xl border bg-card">
-      {loading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4">
-          {cellBorders.map((borders, i) => (
-            <div key={i} className={cn("space-y-3 p-5", borders)}>
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-8 w-32" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          ))}
-        </div>
-      ) : !stats ? (
-        <p className="p-5 text-sm text-muted-foreground">
-          Couldn&apos;t load the key figures. Refresh the page to try again.
-        </p>
-      ) : (
-        <dl className="grid grid-cols-2 lg:grid-cols-4">
-          {figures.map((figure, i) => (
-            <FigureCell key={figure.label} figure={figure} comparison={comparison} className={cellBorders[i]} />
-          ))}
-        </dl>
-      )}
-    </section>
-  );
-}
+    <section
+      aria-labelledby="overview-title"
+      className="rounded-lg bg-primary px-6 py-9 text-primary-foreground sm:px-10 sm:py-12 lg:px-14 lg:py-14"
+    >
+      <div className="enter max-w-[46rem]">
+        <h1 id="overview-title" className="text-[2.25rem] leading-[1.1] sm:text-[3rem]">
+          {year ? `Invoice spend in ${year}` : "Invoice spend"}
+        </h1>
 
-function FigureCell({ figure, comparison, className }: { figure: Figure; comparison: string; className: string }) {
-  const animated = useCountUp(figure.value);
-  const Icon = figure.icon;
-  const up = figure.change !== null && figure.change >= 0;
-
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-2 p-4 sm:p-5", className)}>
-      <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-        <Icon className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">{figure.label}</span>
-      </dt>
-      <dd className="text-xl font-semibold tracking-tight tabular-nums sm:text-[1.75rem] sm:leading-9">
-        {/* Screen readers get the final number, not every frame of the count */}
-        <span aria-hidden>{figure.format(animated)}</span>
-        <span className="sr-only">{figure.format(figure.value)}</span>
-      </dd>
-      <dd className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-        {figure.change !== null ? (
-          <>
-            <span className={cn("inline-flex items-center font-medium tabular-nums", up ? "text-positive" : "text-negative")}>
-              {up ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />}
-              {up ? "+" : "−"}
-              {formatChange(figure.change)}%
-            </span>
-            <span>{comparison}</span>
-          </>
+        {failed ? (
+          <p className="mt-5 text-lg">The figures didn&apos;t load. Refresh the page to try again.</p>
+        ) : !stats ? (
+          <div className="mt-6 space-y-3" aria-hidden>
+            <div className="h-6 w-4/5 rounded-sm bg-primary-foreground/15" />
+            <div className="h-6 w-3/5 rounded-sm bg-primary-foreground/15" />
+          </div>
         ) : (
-          <span>{figure.note}</span>
+          <p className="figures mt-5 text-xl leading-relaxed sm:text-2xl sm:leading-relaxed">
+            {formatCurrency(stats.totalSpend.current)} spent
+            {stats.period ? ` through ${monthName(stats.period.month)}` : " this year"}, net of credit notes.{" "}
+            {plural(stats.invoiceCount.current, "invoice")} on file in all, averaging{" "}
+            {formatCurrency(stats.avgInvoiceValue.current)}.
+          </p>
         )}
-      </dd>
-    </div>
+
+      </div>
+    </section>
   );
 }

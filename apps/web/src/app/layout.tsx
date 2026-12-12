@@ -1,23 +1,24 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { DM_Mono, Outfit } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/contexts/theme-context";
 
-const plexSans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-sans",
-});
-
-const plexMono = IBM_Plex_Mono({
+// The pairing dealt from the design-taste-frontend library: Outfit, with DM Mono for code
+const outfit = Outfit({
   subsets: ["latin"],
   weight: ["400", "500"],
-  variable: "--font-plex-mono",
+  variable: "--font-outfit",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-dm-mono",
 });
 
 export const metadata: Metadata = {
-  title: "Flow Analytics - Invoice & Spend Management",
-  description: "AI-Powered Analytics Dashboard for Invoice & Spend Management",
+  title: "Flow Analytics: invoice and spend dashboard",
+  description: "See what was spent, with whom and when, and ask questions about the invoices in plain English.",
 };
 
 // Applies the saved theme before the first paint, so dark mode never flashes light
@@ -29,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${plexSans.variable} ${plexMono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${outfit.variable} ${dmMono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
